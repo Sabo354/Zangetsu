@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/backup/backup_cloud.dart';
+import '../../core/backup/mihon_backup_export.dart';
 import '../../core/backup/mihon_backup_import.dart';
 import '../../core/backup/backup_file.dart';
 import '../../core/backup/backup_payload.dart';
@@ -189,6 +190,41 @@ class _BackupScreenState extends State<BackupScreen> {
 
   /// Takes over a Mihon / Komikku / Tachiyomi library (.tachibk): titles
   /// whose extension is installed here, their categories and read chapters.
+  Future<void> _exportMihonBackup() async {
+    setState(() => _busy = true);
+    try {
+      final r = await MihonBackupExport.run();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Export fertig'),
+          content: Text(
+            '${r.manga} Mangas, ${r.anime} Animes und ${r.categories} '
+            'Kategorien exportiert.\n\n'
+            '${r.path != null ? 'Gespeichert unter Downloads/Zangetsu.' : 'Konnte nicht in Downloads gespeichert werden.'}'
+            '${r.skipped > 0 ? '\n\n${r.skipped} Titel aus anderen Quellen (z. B. AniList-Katalog, CloudStream) kann das Mihon-Format nicht enthalten und wurden übersprungen.' : ''}'
+            '\n\nIn AnymeX: im passenden Profil Einstellungen → Sicherung → Wiederherstellen und die Datei wählen.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export fehlgeschlagen: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _importMihonBackup() async {
     if (context.read<AuthCubit>().state.user?.id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -660,6 +696,14 @@ class _BackupScreenState extends State<BackupScreen> {
                         'Bibliothek, Kategorien und gelesene Kapitel aus '
                         'einer .tachibk-Sicherung übernehmen',
                     onTap: _busy ? null : _importMihonBackup,
+                  ),
+                  SettingsTile(
+                    icon: Icons.ios_share_rounded,
+                    title: 'Für AnymeX / Mihon exportieren',
+                    subtitle:
+                        'Dieses Profil als .tachibk: Kategorien, Titel und '
+                        'gelesene Kapitel – in AnymeX unter Sicherung einlesen',
+                    onTap: _busy ? null : _exportMihonBackup,
                   ),
                 ],
               ),
