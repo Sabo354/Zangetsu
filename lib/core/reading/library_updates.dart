@@ -9,6 +9,7 @@ import '../di/injector.dart';
 import '../models/episode.dart';
 import '../models/media_item.dart';
 import '../models/provider_info.dart';
+import '../playback/category_store.dart';
 import '../playback/my_list.dart';
 import '../profiles/profile_scope.dart';
 import '../profiles/viewer_profile.dart';
@@ -161,6 +162,37 @@ class LibraryUpdates extends ChangeNotifier {
     }
   }
 
+  // ── Sabo: categories hidden from the Neuigkeiten (per profile) ─────────
+
+  /// Pseudo id for titles that are in no category.
+  static const String noCategory = '__none__';
+
+  String get _hiddenKey => profileScopedKey(_profileId, 'updatesHiddenCats');
+
+  Set<String> get hiddenCategories {
+    if (!Hive.isBoxOpen('ui_prefs')) return const {};
+    final raw = Hive.box('ui_prefs').get(_hiddenKey);
+    return raw is List ? {for (final x in raw) '$x'} : const {};
+  }
+
+  Future<void> setHiddenCategories(Set<String> ids) async {
+    if (!Hive.isBoxOpen('ui_prefs')) return;
+    await Hive.box('ui_prefs').put(_hiddenKey, ids.toList());
+    notifyListeners();
+  }
+
+  bool _hiddenByCategory(LibraryUpdate u) {
+    final hidden = hiddenCategories;
+    if (hidden.isEmpty) return false;
+    try {
+      final cats = sl<CategoryStore>().categoriesOf(u.item);
+      if (cats.isEmpty) return hidden.contains(noCategory);
+      return cats.any(hidden.contains);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Newest first — only the active profile's updates.
   List<LibraryUpdate> all() {
     final pid = _profileId;
@@ -180,7 +212,7 @@ class LibraryUpdates extends ChangeNotifier {
       final raw = box.get(key);
       if (raw == null) continue;
       final u = LibraryUpdate.fromMap(raw);
-      if (u != null && _mine(u, pid)) out.add(u);
+      if (u != null && _mine(u, pid) && !_hiddenByCategory(u)) out.add(u);
     }
     out.sort((a, b) {
       final byTime = b.foundAtMs.compareTo(a.foundAtMs);

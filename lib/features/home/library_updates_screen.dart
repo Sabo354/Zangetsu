@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../../core/cache/app_image_cache.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/resume_store.dart';
+import '../../core/playback/category_store.dart';
+import '../../core/mode/content_mode.dart';
 import '../../core/reading/library_updates.dart';
 import '../../core/reading/unread_counts.dart';
 import '../../core/reading/read_store.dart';
@@ -110,6 +112,92 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
     if (ok == true) await LibraryUpdates.instance.clear();
   }
 
+  /// Which categories show up here (Manga and Anime separately).
+  Future<void> _pickCategories() async {
+    final cats = sl<CategoryStore>().all().toList()
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final reading = [
+      for (final c in cats)
+        if (c.kind == ContentMode.manga.name || c.kind == ContentMode.novel.name)
+          c,
+    ];
+    final video = [
+      for (final c in cats)
+        if (c.kind == null || c.kind == ContentMode.anime.name) c,
+    ];
+    final hidden = {...LibraryUpdates.instance.hiddenCategories};
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Widget tile(String id, String name) => CheckboxListTile(
+                dense: true,
+                value: !hidden.contains(id),
+                activeColor: AppColors.accent,
+                title: Text(name),
+                onChanged: (v) {
+                  setLocal(() {
+                    if (v == true) {
+                      hidden.remove(id);
+                    } else {
+                      hidden.add(id);
+                    }
+                  });
+                  LibraryUpdates.instance.setHiddenCategories(hidden);
+                },
+              );
+          Widget head(String t) => Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+                child: Text(
+                  t,
+                  style: AppText.caption.copyWith(
+                    color: AppColors.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              );
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.8,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                    child: Text('Was in den Neuigkeiten erscheint',
+                        style: AppText.title),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(
+                      'Abgehakte Kategorien werden gezeigt. Gilt für dieses '
+                      'Profil; auch die Zahl am Glocken-Knopf zählt nur diese.',
+                      style: AppText.caption,
+                    ),
+                  ),
+                  if (reading.isNotEmpty) head('MANGA & ROMANE'),
+                  for (final c in reading) tile(c.id, c.name),
+                  if (video.isNotEmpty) head('ANIME & SERIEN'),
+                  for (final c in video) tile(c.id, c.name),
+                  head('SONSTIGES'),
+                  tile(LibraryUpdates.noCategory, 'Ohne Kategorie'),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -139,6 +227,19 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => widget.onUpdateAll!(),
             ),
+          ListenableBuilder(
+            listenable: LibraryUpdates.instance,
+            builder: (context, _) => IconButton(
+              tooltip: 'Kategorien auswählen',
+              icon: Icon(
+                Icons.filter_list_rounded,
+                color: LibraryUpdates.instance.hiddenCategories.isEmpty
+                    ? null
+                    : AppColors.accent,
+              ),
+              onPressed: _pickCategories,
+            ),
+          ),
           IconButton(
             tooltip: 'Verlauf leeren',
             icon: const Icon(Icons.delete_sweep_outlined),
