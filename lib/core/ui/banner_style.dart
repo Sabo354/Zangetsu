@@ -32,9 +32,16 @@ class BannerStyle {
   static const String defaultId = edgeId;
   static const String panelsId = 'panels';
   static const String edgeId = 'edge';
+  static const String anymexId = 'anymex';
+  static const String _anymexMigratedKey = 'saboAnymexBannerSet';
 
   /// [defaultId] first, so the picker leads with what a fresh install wears.
   static const List<BannerStyleOption> options = [
+    BannerStyleOption(
+      id: anymexId,
+      label: 'AnymeX',
+      blurb: 'Begrüßung + Karten-Karussell',
+    ),
     BannerStyleOption(id: edgeId, label: 'Edge', blurb: 'Full-width artwork'),
     BannerStyleOption(id: 'card', label: 'Card', blurb: 'Inset artwork card'),
     BannerStyleOption(id: panelsId, label: 'Panels', blurb: 'A manga spread'),
@@ -44,6 +51,14 @@ class BannerStyle {
   /// option can't leave Home with no banner to draw.
   static String get selectedId {
     if (!Hive.isBoxOpen(boxName)) return defaultId;
+    // Sabo: switch to the AnymeX look once; picking another style later in
+    // the settings sticks.
+    final box = Hive.box(boxName);
+    if (box.get(_anymexMigratedKey) != true) {
+      box.put(_anymexMigratedKey, true);
+      box.put(_key, anymexId);
+      return anymexId;
+    }
     final v = Hive.box(boxName).get(_key);
     if (v is String && options.any((o) => o.id == v)) return v;
     return defaultId;

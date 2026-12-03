@@ -1,3 +1,4 @@
+import 'banner_style.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
@@ -202,7 +203,13 @@ class _Header extends StatelessWidget {
           if (onSeeAll != null)
             Row(
               children: [
-                Expanded(child: Text(title, style: AppText.headline)),
+                Expanded(child: Text(
+                  title,
+                  // Sabo: AnymeX look — section titles in the accent colour.
+                  style: BannerStyle.current.value == BannerStyle.anymexId
+                      ? AppText.headline.copyWith(color: AppColors.accent)
+                      : AppText.headline,
+                )),
                 // A 48dp target instead of the bare ~17dp text: the label
                 // stays where it was, but the whole button is comfortably
                 // tappable. TextButton also gives it the normal ripple.
@@ -220,7 +227,13 @@ class _Header extends StatelessWidget {
               ],
             )
           else
-            Text(title, style: AppText.headline),
+            Text(
+                  title,
+                  // Sabo: AnymeX look — section titles in the accent colour.
+                  style: BannerStyle.current.value == BannerStyle.anymexId
+                      ? AppText.headline.copyWith(color: AppColors.accent)
+                      : AppText.headline,
+                ),
         ],
       ),
     );

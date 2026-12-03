@@ -70,6 +70,7 @@ import '../../core/ui/banner_style.dart';
 import '../../core/ui/featured_banner_edge.dart';
 import '../../core/ui/featured_banner_panels.dart';
 import '../../core/ui/featured_carousel.dart';
+import '../../core/ui/featured_banner_anymex.dart';
 import '../../core/ui/featured_hero.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/ui/poster_palette.dart';
@@ -1057,6 +1058,15 @@ class _HomeViewState extends State<_HomeView> {
     }
 
     switch (bannerId) {
+      case BannerStyle.anymexId:
+        _clearHeroTintSoon();
+        return FeaturedBannerAnymex(
+          items: heroItems,
+          reading: reading,
+          onInfo: onInfo,
+          meta: _heroMeta,
+          isActive: isActive,
+        );
       case BannerStyle.panelsId:
         _clearHeroTintSoon();
         return FeaturedBannerPanels(
