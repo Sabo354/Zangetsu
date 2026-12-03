@@ -407,7 +407,10 @@ class _RootShellState extends State<RootShell>
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.
                   DockTab.downloads => const DownloadsScreen(showBack: false),
-                  DockTab.history => const HistoryScreen(showBack: false),
+                  DockTab.history => HistoryScreen(
+                    showBack: false,
+                    initialIndex: sl<ContentModeCubit>().state.index,
+                  ),
                   DockTab.sources => const BrowseSourcesScreen(),
                   DockTab.updates => const LibraryUpdatesScreen(
                       asTab: true,

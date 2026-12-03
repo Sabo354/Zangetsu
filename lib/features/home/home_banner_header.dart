@@ -30,6 +30,16 @@ class HomeBannerHeader extends StatelessWidget {
       if (!hasHero && !loading) {
         return ColoredBox(color: AppColors.bg, child: header);
       }
+      // Sabo: the AnymeX banner sizes itself (greeting + card + dots); a
+      // fixed hero height let it spill over the first row.
+      if (bannerId == BannerStyle.anymexId && hasHero) {
+        return Stack(
+          children: [
+            bannerBuilder(bannerId),
+            Positioned(top: 0, left: 0, right: 0, child: header),
+          ],
+        );
+      }
       final height = heroHeightFor(context);
       // Keep the full banner; only reduce the blank gap before the rows.
       return SizedBox(

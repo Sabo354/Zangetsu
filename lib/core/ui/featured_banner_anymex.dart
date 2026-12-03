@@ -104,7 +104,7 @@ class _FeaturedBannerAnymexState extends State<FeaturedBannerAnymex> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.textPrimary,
-                fontSize: 30,
+                fontSize: 26,
                 fontWeight: FontWeight.w800,
                 height: 1.15,
               ),
@@ -124,7 +124,9 @@ class _FeaturedBannerAnymexState extends State<FeaturedBannerAnymex> {
           if (items.isNotEmpty) ...[
             const SizedBox(height: 22),
             SizedBox(
-              height: 372,
+              // Card scales with the screen instead of a fixed 372dp.
+              height: (MediaQuery.sizeOf(context).width * 0.9 * 0.62 + 120)
+                  .clamp(300.0, 420.0),
               child: PageView.builder(
                 controller: _pages,
                 itemCount: items.length,
@@ -157,7 +159,7 @@ class _FeaturedBannerAnymexState extends State<FeaturedBannerAnymex> {
                   ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 18),
           ],
         ],
       ),
