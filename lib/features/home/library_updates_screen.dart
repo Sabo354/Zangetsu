@@ -8,6 +8,8 @@ import '../../core/di/injector.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/mode/content_mode.dart';
+import '../../core/playback/my_list.dart';
+import '../../core/ui/global_messenger.dart';
 import '../../core/reading/library_updates.dart';
 import '../../core/reading/unread_counts.dart';
 import '../../core/reading/read_store.dart';
@@ -24,7 +26,12 @@ class LibraryUpdatesScreen extends StatefulWidget {
     super.key,
     this.startOnReading = true,
     this.onUpdateAll,
+    this.asTab = false,
   });
+
+  /// Shown as its own tab in the bottom bar (no back button; updates the
+  /// whole library itself).
+  final bool asTab;
 
   /// Checks the whole library (all categories) for new chapters.
   final Future<void> Function()? onUpdateAll;
@@ -63,6 +70,36 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
     if (mounted) setState(() {});
   }
 
+  /// The whole library of this profile (used when shown as a tab).
+  Future<void> _updateAll() async {
+    if (widget.onUpdateAll != null) return widget.onUpdateAll!();
+    final items = sl<MyListStore>().all();
+    showGlobalSnack('Bibliothek wird aktualisiert (${items.length} Titel) …');
+    final r = await UnreadCounts.instance.updateNow(items);
+    if (r == null) return;
+    showGlobalSnack(
+      r.newItems == 0
+          ? 'Keine neuen Kapitel oder Folgen'
+          : '${r.newItems} neue in ${r.titles} Titeln'
+              '${r.failed > 0 ? ' · ${r.failed} nicht erreichbar' : ''}',
+    );
+  }
+
+  Future<void> _toggleDone(LibraryUpdate u) async {
+    final done = _isDone(u);
+    if (u.isReading) {
+      await sl<ReadStore>()
+          .setRead(u.item.sourceId, u.item.id, u.episodeId, read: !done);
+    } else {
+      await sl<ResumeStore>().setWatched(
+        u.item.sourceId,
+        u.item.url,
+        u.episodeId,
+        watched: !done,
+      );
+    }
+  }
+
   bool _isDone(LibraryUpdate u) {
     if (u.isReading) {
       return sl<ReadStore>().finished(u.item.sourceId, u.item.id, u.episodeId);
@@ -84,8 +121,6 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
     return '${two(d.day)}.${two(d.month)}.${d.year}';
   }
 
-  String _time(DateTime d) =>
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   Future<void> _confirmClear() async {
     final ok = await showDialog<bool>(
@@ -205,7 +240,12 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.bg,
         surfaceTintColor: Colors.transparent,
-        title: const Text('Neuigkeiten'),
+        automaticallyImplyLeading: !widget.asTab,
+        titleSpacing: widget.asTab ? 20 : null,
+        title: Text(
+          widget.asTab ? 'Neues' : 'Neuigkeiten',
+          style: AppText.headline.copyWith(fontWeight: FontWeight.w800),
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(3),
           child: ValueListenableBuilder<double?>(
@@ -221,12 +261,11 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
           ),
         ),
         actions: [
-          if (widget.onUpdateAll != null)
-            IconButton(
-              tooltip: 'Alles aktualisieren',
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: () => widget.onUpdateAll!(),
-            ),
+          IconButton(
+            tooltip: 'Alles aktualisieren',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () => unawaited(_updateAll()),
+          ),
           ListenableBuilder(
             listenable: LibraryUpdates.instance,
             builder: (context, _) => IconButton(
@@ -247,17 +286,15 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
           ),
         ],
       ),
-      body: widget.onUpdateAll == null
-          ? _body()
-          : RefreshIndicator(
-              color: AppColors.accent,
-              backgroundColor: AppColors.surface,
-              notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-              onRefresh: () async {
-                unawaited(widget.onUpdateAll!());
-              },
-              child: _body(),
-            ),
+      body: RefreshIndicator(
+        color: AppColors.accent,
+        backgroundColor: AppColors.surface,
+        notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+        onRefresh: () async {
+          unawaited(_updateAll());
+        },
+        child: _body(),
+      ),
     );
   }
 
@@ -290,8 +327,10 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
                 child: shown.isEmpty
                     ? _empty()
                     : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.only(
-                          bottom: MediaQuery.paddingOf(context).bottom + 24,
+                          bottom: MediaQuery.paddingOf(context).bottom +
+                              (widget.asTab ? 110 : 24),
                         ),
                         itemCount: shown.length,
                         itemBuilder: (context, i) {
@@ -303,22 +342,7 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (header)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    16,
-                                    16,
-                                    6,
-                                  ),
-                                  child: Text(
-                                    _dayLabel(u.foundAt),
-                                    style: AppText.caption.copyWith(
-                                      color: AppColors.textTertiary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
+                              if (header) _dayHeader(shown, i),
                               _row(u),
                             ],
                           );
@@ -361,76 +385,137 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
     ),
   );
 
+  Widget _dayHeader(List<LibraryUpdate> shown, int i) {
+    final label = _dayLabel(shown[i].foundAt);
+    var count = 0;
+    for (var j = i; j < shown.length; j++) {
+      if (_dayLabel(shown[j].foundAt) != label) break;
+      count++;
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: AppText.title.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '$count',
+              style: AppText.caption.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Mihon-style row: cover, title, "● Kapitel 190" (dot = unread), read
+  /// rows dimmed; the circle on the right marks read / unread.
   Widget _row(LibraryUpdate u) {
     final done = _isDone(u);
     final cover = u.item.cover;
+    final titleColor = done ? AppColors.textTertiary : AppColors.textPrimary;
     return InkWell(
       onTap: () => Navigator.push(context, DetailScreen.route(u.item)),
-      child: Opacity(
-        opacity: done ? 0.45 : 1,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+      onLongPress: () => unawaited(_toggleDone(u)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+        child: Row(
+          children: [
+            Opacity(
+              opacity: done ? 0.55 : 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
                 child: SizedBox(
-                  width: 44,
-                  height: 64,
+                  width: 54,
+                  height: 76,
                   child: cover == null || cover.isEmpty
                       ? Container(color: AppColors.surface2)
                       : CachedNetworkImage(
                           imageUrl: cover,
                           cacheManager: AppImageCache.manager,
                           httpHeaders: u.item.coverHeaders,
+                          memCacheWidth: 160,
                           fit: BoxFit.cover,
                           errorWidget: (_, _, _) =>
                               Container(color: AppColors.surface2),
                         ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      u.item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.body.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    u.item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      color: titleColor,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      u.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (done)
-                Icon(
-                  Icons.check_circle_rounded,
-                  size: 18,
-                  color: AppColors.textTertiary,
-                )
-              else
-                Text(
-                  _time(u.foundAt),
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textTertiary,
                   ),
-                ),
-            ],
-          ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (!done) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: AppColors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: Text(
+                          u.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body.copyWith(
+                            color: done
+                                ? AppColors.textTertiary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: done ? 'Als ungelesen markieren' : 'Als gelesen markieren',
+              onPressed: () => unawaited(_toggleDone(u)),
+              icon: Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.check_circle_outline_rounded,
+                size: 28,
+                color: done ? AppColors.textTertiary : AppColors.accent,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -40,6 +40,7 @@ import '../profiles/viewer_profile_home_screen.dart';
 import '../auth/auth_cubit.dart';
 import '../home/cubit/home_cubit.dart';
 import '../home/home_screen.dart';
+import '../home/library_updates_screen.dart';
 import '../home/my_list_screen.dart';
 import '../home/search_screen.dart';
 import '../settings/settings_screen.dart';
@@ -408,6 +409,9 @@ class _RootShellState extends State<RootShell>
                   DockTab.downloads => const DownloadsScreen(showBack: false),
                   DockTab.history => const HistoryScreen(showBack: false),
                   DockTab.sources => const BrowseSourcesScreen(),
+                  DockTab.updates => const LibraryUpdatesScreen(
+                      asTab: true,
+                    ),
                 },
         ),
     ];
@@ -1118,6 +1122,7 @@ class _FloatingDock extends StatelessWidget {
 (IconData, IconData)? _iconFor(DockTab t) => switch (t) {
   DockTab.downloads => (Icons.download_outlined, Icons.download_rounded),
   DockTab.history => (Icons.history_outlined, Icons.history_rounded),
+  DockTab.updates => (Icons.new_releases_outlined, Icons.new_releases_rounded),
   DockTab.sources => (Icons.extension_outlined, Icons.extension_rounded),
   _ => null,
 };
