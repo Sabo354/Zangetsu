@@ -15,7 +15,12 @@ import '../../core/playback/my_list.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/watch_history.dart';
+import '../../core/cache/detail_disk_cache.dart';
 import '../../core/reading/read_history.dart';
+import '../../core/reading/read_store.dart';
+import '../../core/ui/global_messenger.dart';
+import '../reader/manga_reader_screen.dart';
+import '../reader/novel_reader_screen.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
@@ -237,7 +242,90 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   // ── Manga / Novel (reading history) ───────────────────────────────────────
 
+  /// Mihon-style: an unfinished chapter resumes where you left off; a
+  /// finished one jumps to the next chapter, or says there is none.
   Future<void> _resumeRead(ReadEntry e) async {
+    final finished =
+        sl<ReadStore>().finished(e.sourceId, e.showId, e.chapterId) ||
+        (e.total > 0 && e.pos >= e.total - 1);
+    if (finished) return _openNextChapter(e);
+    return _openChapterOf(e);
+  }
+
+  bool _resolvingNext = false;
+
+  Future<void> _openNextChapter(ReadEntry e) async {
+    if (_resolvingNext) return;
+    _resolvingNext = true;
+    try {
+      List<Episode>? eps;
+      try {
+        eps = await sl<CatalogueRepository>()
+            .episodes(e.detailUrl, sourceId: e.sourceId)
+            .timeout(const Duration(seconds: 30));
+      } catch (_) {
+        eps = DetailDiskCache.read(e.sourceId, e.detailUrl)?.episodes;
+      }
+      if (!mounted) return;
+      if (eps == null || eps.isEmpty) {
+        showGlobalSnack('Kapitel konnten nicht geladen werden');
+        return;
+      }
+      // Oldest → newest, stable on equal numbers.
+      final List<Episode> all = eps;
+      final List<Episode> ordered;
+      if (all.every((c) => c.number != null)) {
+        final idx = [for (var i = 0; i < all.length; i++) i]
+          ..sort((a, b) {
+            final c = all[a].number!.compareTo(all[b].number!);
+            return c != 0 ? c : b.compareTo(a);
+          });
+        ordered = [for (final i in idx) all[i]];
+      } else {
+        ordered = all.reversed.toList();
+      }
+      var cur = ordered.indexWhere(
+        (c) => c.id == e.chapterId || c.url == e.chapterUrl,
+      );
+      if (cur < 0 && e.chapterNumber != null) {
+        cur = ordered.lastIndexWhere(
+          (c) => c.number != null && c.number! <= e.chapterNumber!,
+        );
+      }
+      final next = cur + 1;
+      if (cur < 0 || next >= ordered.length) {
+        showGlobalSnack('Kein neues Kapitel');
+        return;
+      }
+      final route = MaterialPageRoute<void>(
+        builder: (_) => e.type == ProviderType.novel
+            ? NovelReaderScreen(
+                sourceId: e.sourceId,
+                showId: e.showId,
+                showUrl: e.detailUrl,
+                showTitle: e.title,
+                cover: e.cover,
+                chapters: ordered,
+                startIndex: next,
+              )
+            : MangaReaderScreen(
+                sourceId: e.sourceId,
+                showId: e.showId,
+                showUrl: e.detailUrl,
+                showTitle: e.title,
+                cover: e.cover,
+                chapters: ordered,
+                startIndex: next,
+              ),
+      );
+      await Navigator.of(context).push(route);
+      _reloadReading();
+    } finally {
+      _resolvingNext = false;
+    }
+  }
+
+  Future<void> _openChapterOf(ReadEntry e) async {
     final l10n = context.l10n;
     final chapter = Episode(
       id: e.chapterId,
