@@ -16,6 +16,7 @@ import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/watch_history.dart';
 import '../../core/cache/detail_disk_cache.dart';
+import '../../core/reading/chapter_nav.dart';
 import '../../core/reading/read_history.dart';
 import '../../core/reading/read_store.dart';
 import '../../core/ui/global_messenger.dart';
@@ -271,19 +272,7 @@ class _HistoryScreenState extends State<HistoryScreen>
         showGlobalSnack('Kapitel konnten nicht geladen werden');
         return;
       }
-      // Oldest → newest, stable on equal numbers.
-      final List<Episode> all = eps;
-      final List<Episode> ordered;
-      if (all.every((c) => c.number != null)) {
-        final idx = [for (var i = 0; i < all.length; i++) i]
-          ..sort((a, b) {
-            final c = all[a].number!.compareTo(all[b].number!);
-            return c != 0 ? c : b.compareTo(a);
-          });
-        ordered = [for (final i in idx) all[i]];
-      } else {
-        ordered = all.reversed.toList();
-      }
+      final ordered = chaptersInReadingOrder(eps);
       var cur = ordered.indexWhere(
         (c) => c.id == e.chapterId || c.url == e.chapterUrl,
       );

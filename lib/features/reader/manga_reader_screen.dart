@@ -390,9 +390,11 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     if (!widget.resolveChapters || _chapters.length > 1) return;
     final current = _chapter;
     try {
-      final fetched = await sl<SourceRepository>().episodes(
-        widget.showId,
-        sourceId: widget.sourceId,
+      final fetched = chaptersInReadingOrder(
+        await sl<SourceRepository>().episodes(
+          widget.showId,
+          sourceId: widget.sourceId,
+        ),
       );
       if (!mounted || fetched.length <= 1) return;
       var newIndex = fetched.indexWhere((c) => c.url == current.url);
