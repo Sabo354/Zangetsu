@@ -1900,7 +1900,11 @@ class _DetailViewState extends State<_DetailView>
           !IncognitoMode.on &&
           !_myList.contains(widget.item)) {
         _myList.add(widget.item);
-        _listStatus.setStatus(widget.item, WatchStatus.watching);
+        // Manga is filed by the user's own categories: reading a title must
+        // not drop it into "Reading". Novels keep the old auto-status.
+        if (t != ProviderType.manga && it != ProviderType.manga) {
+          _listStatus.setStatus(widget.item, WatchStatus.watching);
+        }
       }
       _openReader(episodes, index, detail, peek: peek);
       return;

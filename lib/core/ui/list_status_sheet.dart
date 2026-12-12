@@ -70,6 +70,27 @@ Future<void> showListStatusSheet(
   final reading =
       item.type == ProviderType.manga || item.type == ProviderType.novel;
 
+  // Manga files titles into the user's own categories, not into the
+  // Reading/Completed/… statuses: the sheet lists the categories straight
+  // away and tucks the statuses behind a "⋮ Status" row. Anime keeps the
+  // status-first sheet (its statuses pair with AniList).
+  final categoriesFirst =
+      item.type == ProviderType.manga && sl.isRegistered<CategoryStore>();
+
+  // Ticking a category implies the title belongs in the list at all.
+  Future<bool> ensureInList() async {
+    if (!context.mounted) return false;
+    final signedIn = context.read<AuthCubit>().state.isLoggedIn;
+    if (!signedIn && !requireLogin(context, action: 'manage My List')) {
+      return false;
+    }
+    if (!myList.contains(item)) {
+      await myList.add(item);
+      onChanged?.call();
+    }
+    return true;
+  }
+
   final picked = await showModalBottomSheet<Object?>(
     context: context,
     isScrollControlled: true,
@@ -83,6 +104,8 @@ Future<void> showListStatusSheet(
       reading: reading,
       showCategories: sl.isRegistered<CategoryStore>(),
       showSeries: sl.isRegistered<SeriesGroupStore>(),
+      categoryItem: categoriesFirst ? item : null,
+      ensureInList: categoriesFirst ? ensureInList : null,
     ),
   );
   if (picked == null) return;
@@ -236,7 +259,7 @@ Future<void> _syncToTrackers(
 
 /// "Add to your list" status picker. Pops a [WatchStatus], the remove sentinel,
 /// or null on dismiss.
-class ListStatusSheet extends StatelessWidget {
+class ListStatusSheet extends StatefulWidget {
   const ListStatusSheet({
     super.key,
     required this.current,
@@ -244,7 +267,17 @@ class ListStatusSheet extends StatelessWidget {
     required this.reading,
     this.showCategories = false,
     this.showSeries = false,
+    this.categoryItem,
+    this.ensureInList,
   });
+
+  /// When set (manga), the sheet lists the user's categories inline as
+  /// checkboxes for this item and hides the statuses behind a "⋮ Status" row.
+  final MediaItem? categoryItem;
+
+  /// Adds the item to My List (asking for login if needed) before a category
+  /// is ticked. Returns false when the user can't/didn't sign in.
+  final Future<bool> Function()? ensureInList;
 
   /// Adds the "Categories" row. Off unless the caller wired it up.
   final bool showCategories;
@@ -263,36 +296,105 @@ class ListStatusSheet extends StatelessWidget {
   final bool reading;
 
   @override
-  Widget build(BuildContext context) {
-    final statuses = WatchStatus.values;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+  State<ListStatusSheet> createState() => _ListStatusSheetState();
+}
+
+class _ListStatusSheetState extends State<ListStatusSheet> {
+  bool _statusesOpen = false;
+
+  WatchStatus? get current => widget.current;
+  bool get inList => widget.inList;
+  bool get reading => widget.reading;
+  bool get showCategories => widget.showCategories;
+  bool get showSeries => widget.showSeries;
+
+  bool get _categoriesFirst =>
+      widget.categoryItem != null && sl.isRegistered<CategoryStore>();
+
+  Future<void> _toggleCategory(ListCategory c, bool on) async {
+    final item = widget.categoryItem!;
+    if (on && widget.ensureInList != null && !await widget.ensureInList!()) {
+      return;
+    }
+    await sl<CategoryStore>().setMembership(item, c.id, on);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _newCategory() async {
+    final store = sl<CategoryStore>();
+    final made = await promptNewCategory(context, store);
+    if (made == null || !mounted) return;
+    await _toggleCategory(made, true);
+  }
+
+  /// Inline category checkboxes + "New category" for the manga sheet.
+  List<Widget> _categoryRows() {
+    final item = widget.categoryItem!;
+    final store = sl<CategoryStore>();
+    final cats = store.all();
+    return [
+      for (var i = 0; i < cats.length; i++)
+        _row(
+          autofocus: i == 0,
+          onTap: () => _toggleCategory(cats[i], !store.isIn(item, cats[i].id)),
+          child: CheckboxListTile(
+            value: store.isIn(item, cats[i].id),
+            activeColor: AppColors.accent,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(
+              cats[i].name,
+              style: AppText.body.copyWith(color: AppColors.textPrimary),
+            ),
+            onChanged: (v) => _toggleCategory(cats[i], v ?? false),
+          ),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.hairline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      _row(
+        autofocus: cats.isEmpty,
+        onTap: _newCategory,
+        child: ListTile(
+          leading: Icon(Icons.add_rounded, color: AppColors.accent),
+          title: Text(
+            'New category',
+            style: AppText.body.copyWith(color: AppColors.accent),
+          ),
+          onTap: _newCategory,
+        ),
+      ),
+    ];
+  }
+
+  /// The "⋮ Status" row that reveals Reading/Completed/… on demand.
+  Widget _statusToggleRow() {
+    void toggle() => setState(() => _statusesOpen = !_statusesOpen);
+    return _row(
+      onTap: toggle,
+      child: ListTile(
+        leading: const Icon(
+          Icons.more_vert_rounded,
+          color: AppColors.textSecondary,
+        ),
+        title: const Text('Status'),
+        subtitle: current == null
+            ? null
+            : Text(
+                labelFor(current!, reading: reading),
+                style: AppText.body.copyWith(color: AppColors.accent),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text('Add to your list', style: AppText.headline),
-                ),
-              ),
-              for (var i = 0; i < statuses.length; i++)
+        trailing: Icon(
+          _statusesOpen
+              ? Icons.expand_less_rounded
+              : Icons.expand_more_rounded,
+          color: AppColors.textSecondary,
+        ),
+        onTap: toggle,
+      ),
+    );
+  }
+
+  List<Widget> _statusRows(List<WatchStatus> statuses) => [
+    for (var i = 0; i < statuses.length; i++)
                 _row(
-                  autofocus: i == 0,
+                  autofocus: i == 0 && !_categoriesFirst,
                   onTap: () => Navigator.pop(context, statuses[i]),
                   child: ListTile(
                     leading: Icon(
@@ -318,6 +420,39 @@ class ListStatusSheet extends StatelessWidget {
                     onTap: () => Navigator.pop(context, statuses[i]),
                   ),
                 ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final statuses = WatchStatus.values;
+    final categoriesFirst = _categoriesFirst;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.hairline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('Add to your list', style: AppText.headline),
+                ),
+              ),
+              if (categoriesFirst) ..._categoryRows(),
+              if (!categoriesFirst) ..._statusRows(statuses),
               if (showSeries) ...[
                 const Divider(height: 1, color: AppColors.hairline),
                 _row(
@@ -337,7 +472,7 @@ class ListStatusSheet extends StatelessWidget {
                   ),
                 ),
               ],
-              if (showCategories) ...[
+              if (showCategories && !categoriesFirst) ...[
                 const Divider(height: 1, color: AppColors.hairline),
                 _row(
                   onTap: () => Navigator.pop(context, _kCategories),
@@ -355,6 +490,11 @@ class ListStatusSheet extends StatelessWidget {
                     onTap: () => Navigator.pop(context, _kCategories),
                   ),
                 ),
+              ],
+              if (categoriesFirst) ...[
+                const Divider(height: 1, color: AppColors.hairline),
+                _statusToggleRow(),
+                if (_statusesOpen) ..._statusRows(statuses),
               ],
               if (inList) ...[
                 const Divider(height: 1, color: AppColors.hairline),
