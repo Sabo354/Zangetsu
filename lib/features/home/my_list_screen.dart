@@ -717,6 +717,17 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             ),
             child: const Text('Bibliothek aktualisieren'),
           ),
+        if (isMyList)
+          MenuItemButton(
+            onPressed: () => showUpdateSkipSettings(context),
+            style: _libraryMenuItemStyle(),
+            leadingIcon: Icon(
+              Icons.tune_rounded,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            child: const Text('Update-Einstellungen …'),
+          ),
         MenuItemButton(
           onPressed: () => unawaited(
             LibraryLayoutPrefs.setHideAll(!LibraryLayoutPrefs.hideAll),

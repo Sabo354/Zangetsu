@@ -8,6 +8,8 @@ import 'package:watch_app/core/hive/safe_box.dart';
 import '../../features/home/cubit/my_list_cubit.dart';
 import '../di/injector.dart';
 import '../models/episode.dart';
+import '../cache/detail_disk_cache.dart';
+import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../playback/my_list.dart';
 import '../models/provider_info.dart';
@@ -16,6 +18,23 @@ import '../repository/catalogue_repository.dart';
 import '../zmode/zmode_ids.dart';
 import 'library_updates.dart';
 import 'read_store.dart';
+
+/// Mihon-style restrictions: titles a manual library update may skip.
+/// All off by default, so every title is checked.
+enum UpdateSkip {
+  completed('Abgeschlossene Titel überspringen',
+      'Status „Abgeschlossen“ laut Quelle'),
+  unread('Titel mit ungelesenen Kapiteln überspringen',
+      'Du hast dort noch nicht alles gelesen/geschaut'),
+  notStarted('Nicht angefangene Titel überspringen',
+      'Noch kein Kapitel / keine Folge gelesen bzw. geschaut'),
+  recent('Kürzlich geprüfte überspringen',
+      'Liste ist jünger als 1 Stunde (z. B. gerade geöffnet)');
+
+  const UpdateSkip(this.label, this.hint);
+  final String label;
+  final String hint;
+}
 
 /// A title the library update could not refresh, and why.
 class UpdateFailure {
@@ -263,6 +282,55 @@ class UnreadCounts extends ChangeNotifier {
   final ValueNotifier<double?> updateProgress = ValueNotifier(null);
   bool get isUpdating => updateProgress.value != null;
 
+  // ── Skip rules (Mihon's "update restrictions") ─────────────────────────
+
+  static const String _skipKey = 'libraryUpdateSkips';
+  static const Duration _recentAge = Duration(hours: 1);
+
+  Set<UpdateSkip> get updateSkips {
+    if (!Hive.isBoxOpen('ui_prefs')) return const {};
+    final raw = Hive.box('ui_prefs').get(_skipKey);
+    if (raw is! List) return const {};
+    return {
+      for (final s in UpdateSkip.values)
+        if (raw.contains(s.name)) s,
+    };
+  }
+
+  Future<void> setUpdateSkips(Set<UpdateSkip> skips) async {
+    if (!Hive.isBoxOpen('ui_prefs')) return;
+    await Hive.box('ui_prefs').put(_skipKey, [for (final s in skips) s.name]);
+  }
+
+  bool _skip(MediaItem item, Set<UpdateSkip> rules) {
+    if (rules.isEmpty) return false;
+    if (rules.contains(UpdateSkip.completed)) {
+      var status = item.status;
+      if (status == null) {
+        try {
+          status = DetailDiskCache.read(item.sourceId, item.url)?.status;
+        } catch (_) {}
+      }
+      if (status == MediaStatus.completed) return true;
+    }
+    final ids = _cachedIds(item);
+    // Without a known list nothing can be judged: check it.
+    if (ids == null || ids.isEmpty) return false;
+    final unread = unreadFor(item);
+    if (rules.contains(UpdateSkip.unread) && (unread ?? 0) > 0) return true;
+    if (rules.contains(UpdateSkip.notStarted) && unread == ids.length) {
+      return true;
+    }
+    if (rules.contains(UpdateSkip.recent)) {
+      final at = (_box?.get(_key(item))?['at'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - at <
+          _recentAge.inMilliseconds) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Titles the last manual update could not refresh, with the reason.
   /// Empty when everything worked (or no update ran yet).
   final ValueNotifier<List<UpdateFailure>> lastFailures = ValueNotifier(
@@ -285,18 +353,29 @@ class UnreadCounts extends ChangeNotifier {
   /// Returns how many titles were updated, how many new chapters/episodes
   /// turned up, and how many could not be refreshed (details in
   /// [lastFailures]). Null when an update is already running.
-  Future<({int titles, int newItems, int failed})?> updateNow(
-    Iterable<MediaItem> items,
-  ) async {
+  ///
+  /// [applySkips]: honour the user's skip rules ([updateSkips]); off for a
+  /// retry of failed titles.
+  Future<({int titles, int newItems, int failed, int skipped})?> updateNow(
+    Iterable<MediaItem> items, {
+    bool applySkips = true,
+  }) async {
     if (isUpdating || _box == null) return null;
     final seen = <String>{};
-    final todo = [
-      for (final item in items)
-        if (supports(item) && seen.add(_key(item))) item,
-    ];
+    final rules = applySkips ? updateSkips : const <UpdateSkip>{};
+    var skipped = 0;
+    final todo = <MediaItem>[];
+    for (final item in items) {
+      if (!supports(item) || !seen.add(_key(item))) continue;
+      if (_skip(item, rules)) {
+        skipped++;
+      } else {
+        todo.add(item);
+      }
+    }
     if (todo.isEmpty) {
       lastFailures.value = const [];
-      return (titles: 0, newItems: 0, failed: 0);
+      return (titles: 0, newItems: 0, failed: 0, skipped: skipped);
     }
     updateProgress.value = 0;
     var done = 0, newItems = 0;
@@ -385,7 +464,12 @@ class UnreadCounts extends ChangeNotifier {
       );
       notifyListeners();
     }
-    return (titles: todo.length, newItems: newItems, failed: errors.length);
+    return (
+      titles: todo.length,
+      newItems: newItems,
+      failed: errors.length,
+      skipped: skipped,
+    );
   }
 
   /// Takes the chapter / episode list the detail page just loaded, so the

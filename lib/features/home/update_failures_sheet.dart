@@ -14,7 +14,7 @@ import '../detail/detail_screen.dart';
 /// Shows the summary of a finished library update. When titles failed, the
 /// snack gets a "Details" button that lists them with the reason.
 void reportLibraryUpdate(
-  ({int titles, int newItems, int failed}) r, {
+  ({int titles, int newItems, int failed, int skipped}) r, {
   String what = 'Bibliothek',
   bool? reading,
 }) {
@@ -35,9 +35,10 @@ void reportLibraryUpdate(
   }
   final ok = r.titles - r.failed;
   final failed = r.failed == 0 ? '' : ' · ${r.failed} fehlgeschlagen';
+  final skipped = r.skipped == 0 ? '' : ' · ${r.skipped} übersprungen';
   final tail = r.newItems > 0 && r.failed == 0 ? ' · siehe Neuigkeiten' : '';
   showGlobalSnack(
-    '$what aktualisiert ($ok/${r.titles}): $news$failed$tail',
+    '$what aktualisiert ($ok/${r.titles}): $news$failed$skipped$tail',
     actionLabel: r.failed > 0 ? 'Details' : null,
     onAction: r.failed > 0 ? showUpdateFailures : null,
   );
@@ -81,7 +82,10 @@ class _FailuresSheet extends StatelessWidget {
     }
     Navigator.pop(context);
     showGlobalSnack('${list.length} Titel werden erneut geprüft …');
-    final r = await counts.updateNow([for (final f in list) f.item]);
+    final r = await counts.updateNow(
+      [for (final f in list) f.item],
+      applySkips: false,
+    );
     if (r == null) return;
     reportLibraryUpdate(r, what: 'Erneuter Versuch');
   }
@@ -174,4 +178,64 @@ class _FailuresSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Settings sheet: which titles a library update may skip (like Mihon's
+/// "Einschränkungen"). Everything off = every title is checked.
+void showUpdateSkipSettings(BuildContext context) {
+  final counts = UnreadCounts.instance;
+  final skips = {...counts.updateSkips};
+  unawaited(
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
+                child: Text(
+                  'Bibliothek-Update',
+                  style: AppText.title.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: Text(
+                  'Übersprungene Titel werden nicht geprüft – das macht das '
+                  'Update schneller. Alles aus = alles wird geprüft.',
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              for (final s in UpdateSkip.values)
+                SwitchListTile(
+                  value: skips.contains(s),
+                  activeThumbColor: AppColors.accent,
+                  title: Text(s.label),
+                  subtitle: Text(
+                    s.hint,
+                    style: AppText.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  onChanged: (v) {
+                    setLocal(() => v ? skips.add(s) : skips.remove(s));
+                    unawaited(counts.setUpdateSkips(skips));
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
