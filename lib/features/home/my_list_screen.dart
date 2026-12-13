@@ -26,6 +26,7 @@ import '../../core/reading/reader_overrides.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../migrate/migrate_screen.dart';
+import 'update_failures_sheet.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../../core/prefs/list_sort.dart';
@@ -1492,20 +1493,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     showGlobalSnack('$what wird aktualisiert (${items.length} Titel) …');
     final result = await counts.updateNow(items);
     if (result == null) return;
-    final unit = reading
-        ? (result.newItems == 1 ? 'neues Kapitel' : 'neue Kapitel')
-        : (result.newItems == 1 ? 'neue Folge' : 'neue Folgen');
-    final news = result.newItems == 0
-        ? (reading ? 'Keine neuen Kapitel' : 'Keine neuen Folgen')
-        : '${result.newItems} $unit';
-    final failed = result.failed == 0
-        ? ''
-        : ' · ${result.failed} nicht erreichbar';
-    showGlobalSnack(
-      result.newItems == 0
-          ? '$what aktualisiert: $news$failed'
-          : '$what aktualisiert: $news$failed · siehe Neuigkeiten',
-    );
+    reportLibraryUpdate(result, what: what, reading: reading);
   }
 
   // ── Tracker body (refresh + load/empty/error) ─────────────────────────────

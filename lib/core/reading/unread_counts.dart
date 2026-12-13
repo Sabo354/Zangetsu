@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
@@ -15,6 +16,13 @@ import '../repository/catalogue_repository.dart';
 import '../zmode/zmode_ids.dart';
 import 'library_updates.dart';
 import 'read_store.dart';
+
+/// A title the library update could not refresh, and why.
+class UpdateFailure {
+  const UpdateFailure(this.item, this.reason);
+  final MediaItem item;
+  final String reason;
+}
 
 /// Mihon-style unread counter for the library.
 ///
@@ -188,16 +196,21 @@ class UnreadCounts extends ChangeNotifier {
     }
   }
 
-  Future<bool> _fetch(MediaItem item) async {
+  /// Loads [item]'s list from its source. Null on success, else a short
+  /// German reason that the library update shows for the title.
+  Future<String?> _fetch(
+    MediaItem item, {
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
     try {
       final episodes = await sl<CatalogueRepository>()
           .episodes(item.url, sourceId: item.sourceId)
-          .timeout(const Duration(seconds: 45));
+          .timeout(timeout);
       // An empty answer is usually a hiccup, not "the title lost every
       // chapter" — keep the old list then.
       if (episodes.isEmpty && _cachedIds(item) != null) {
         _failedAt[_key(item)] = DateTime.now().millisecondsSinceEpoch;
-        return false;
+        return 'Quelle lieferte keine Kapitel (alte Liste behalten)';
       }
       _failedAt.remove(_key(item));
       _logNew(item, episodes);
@@ -206,25 +219,72 @@ class UnreadCounts extends ChangeNotifier {
         'at': DateTime.now().millisecondsSinceEpoch,
       });
       _notifySoon();
-      return true;
+      return null;
     } catch (e) {
       _failedAt[_key(item)] = DateTime.now().millisecondsSinceEpoch;
       debugPrint('[unread] could not load list for ${item.title}: $e');
-      return false;
+      return describeError(e);
     }
+  }
+
+  /// Turns a fetch error into something readable.
+  static String describeError(Object e) {
+    if (e is TimeoutException) return 'Zeitüberschreitung – Quelle antwortet nicht';
+    var raw = '$e';
+    if (e is PlatformException) {
+      raw = [e.message, e.details].whereType<Object>().join(' ');
+      if (raw.trim().isEmpty) raw = e.code;
+    }
+    final low = raw.toLowerCase();
+    String? hint;
+    if (low.contains('cloudflare') || RegExp(r'\b(403|503)\b').hasMatch(low)) {
+      hint = 'Zugriff blockiert (Cloudflare?) – Titel einmal in WebView öffnen';
+    } else if (RegExp(r'\b404\b').hasMatch(low)) {
+      hint = 'Titel nicht gefunden (404) – evtl. migrieren';
+    } else if (RegExp(r'\b429\b').hasMatch(low)) {
+      hint = 'Zu viele Anfragen (429) – später erneut versuchen';
+    } else if (low.contains('unknownhost') ||
+        low.contains('failed host lookup') ||
+        low.contains('socket') ||
+        low.contains('connection')) {
+      hint = 'Keine Verbindung zur Quelle';
+    } else if (low.contains('not installed') ||
+        low.contains('no provider') ||
+        (low.contains('not found') && low.contains('source'))) {
+      hint = 'Quelle nicht installiert/aktiv';
+    }
+    var detail = raw.replaceFirst(RegExp(r'^(Exception|Error):\s*'), '').trim();
+    if (detail.length > 160) detail = '${detail.substring(0, 160)}…';
+    if (hint == null) return detail.isEmpty ? 'Unbekannter Fehler' : detail;
+    return detail.isEmpty ? hint : '$hint\n$detail';
   }
 
   /// Progress of a manual library update (0..1), null when none is running.
   final ValueNotifier<double?> updateProgress = ValueNotifier(null);
   bool get isUpdating => updateProgress.value != null;
 
+  /// Titles the last manual update could not refresh, with the reason.
+  /// Empty when everything worked (or no update ran yet).
+  final ValueNotifier<List<UpdateFailure>> lastFailures = ValueNotifier(
+    const [],
+  );
+
+  // Manual update tuning: several sources at once, but only a few requests
+  // per source so no site rate-limits / blocks us. Each title gets a second
+  // try before it counts as failed.
+  static const int _updateParallel = 8;
+  static const int _perSource = 3;
+  static const Duration _updateTimeout = Duration(seconds: 30);
+  static const Duration _retryDelay = Duration(seconds: 2);
+
   /// Manual library update (pull-to-refresh / menu button), like Mihon's
   /// "Update library": re-reads every given title's chapter / episode list
-  /// right now, 3 at a time.
+  /// right now. Up to [_updateParallel] at once, at most [_perSource] per
+  /// source; a failed title is retried once at the end.
   ///
   /// Returns how many titles were updated, how many new chapters/episodes
-  /// turned up, and how many sources could not be reached. Null when an
-  /// update is already running.
+  /// turned up, and how many could not be refreshed (details in
+  /// [lastFailures]). Null when an update is already running.
   Future<({int titles, int newItems, int failed})?> updateNow(
     Iterable<MediaItem> items,
   ) async {
@@ -234,39 +294,98 @@ class UnreadCounts extends ChangeNotifier {
       for (final item in items)
         if (supports(item) && seen.add(_key(item))) item,
     ];
-    if (todo.isEmpty) return (titles: 0, newItems: 0, failed: 0);
+    if (todo.isEmpty) {
+      lastFailures.value = const [];
+      return (titles: 0, newItems: 0, failed: 0);
+    }
     updateProgress.value = 0;
-    var done = 0, newItems = 0, failed = 0;
-    var next = 0;
-    Future<void> worker() async {
-      while (next < todo.length) {
-        final item = todo[next++];
-        final key = _key(item);
-        _inFlight.add(key);
-        try {
-          final before = _cachedIds(item)?.toSet();
-          final ok = await _fetch(item);
-          if (!ok) {
-            failed++;
-          } else if (before != null) {
+    var done = 0, newItems = 0;
+    final errors = <String, UpdateFailure>{};
+
+    // Round-robin over the sources, so a big source doesn't hold back the
+    // others and every source runs from the start.
+    final bySource = <String, List<MediaItem>>{};
+    for (final item in todo) {
+      (bySource[item.sourceId] ??= []).add(item);
+    }
+    final queue = <MediaItem>[];
+    for (var i = 0; queue.length < todo.length; i++) {
+      for (final list in bySource.values) {
+        if (i < list.length) queue.add(list[i]);
+      }
+    }
+
+    Future<void> runOne(MediaItem item, {required bool countDone}) async {
+      final key = _key(item);
+      _inFlight.add(key);
+      try {
+        final before = _cachedIds(item)?.toSet();
+        final err = await _fetch(item, timeout: _updateTimeout);
+        if (err != null) {
+          errors[key] = UpdateFailure(item, err);
+        } else {
+          errors.remove(key);
+          if (before != null) {
             final after = _cachedIds(item) ?? const <String>[];
             newItems += after.where((id) => !before.contains(id)).length;
           }
-        } finally {
-          _inFlight.remove(key);
+        }
+      } finally {
+        _inFlight.remove(key);
+        if (countDone) {
           done++;
-          updateProgress.value = done / todo.length;
+          updateProgress.value = done / todo.length * 0.95;
         }
       }
     }
 
+    Future<void> runAll(List<MediaItem> list, {required bool first}) async {
+      final running = <String, int>{};
+      final waiting = List<MediaItem>.of(list);
+      final active = <Future<void>>{};
+      while (waiting.isNotEmpty || active.isNotEmpty) {
+        // Start whatever fits: global cap + per-source cap.
+        var i = 0;
+        while (active.length < _updateParallel && i < waiting.length) {
+          final item = waiting[i];
+          final n = running[item.sourceId] ?? 0;
+          if (n >= _perSource) {
+            i++;
+            continue;
+          }
+          waiting.removeAt(i);
+          running[item.sourceId] = n + 1;
+          late final Future<void> f;
+          f = runOne(item, countDone: first).whenComplete(() {
+            running[item.sourceId] = (running[item.sourceId] ?? 1) - 1;
+            active.remove(f);
+          });
+          active.add(f);
+        }
+        if (active.isEmpty) break;
+        await Future.any(active);
+      }
+    }
+
     try {
-      await Future.wait([for (var i = 0; i < 3; i++) worker()]);
+      await runAll(queue, first: true);
+      // Second chance for what failed (hiccups, short rate limits).
+      if (errors.isNotEmpty) {
+        final again = [for (final f in errors.values) f.item];
+        await Future<void>.delayed(_retryDelay);
+        await runAll(again, first: false);
+      }
     } finally {
       updateProgress.value = null;
+      lastFailures.value = List.unmodifiable(
+        errors.values.toList()
+          ..sort((a, b) => a.item.title.toLowerCase().compareTo(
+                b.item.title.toLowerCase(),
+              )),
+      );
       notifyListeners();
     }
-    return (titles: todo.length, newItems: newItems, failed: failed);
+    return (titles: todo.length, newItems: newItems, failed: errors.length);
   }
 
   /// Takes the chapter / episode list the detail page just loaded, so the

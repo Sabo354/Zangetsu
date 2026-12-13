@@ -16,6 +16,7 @@ import '../../core/reading/read_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../detail/detail_screen.dart';
+import 'update_failures_sheet.dart';
 
 enum _UpdatesFilter { all, reading, video }
 
@@ -77,12 +78,7 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
     showGlobalSnack('Bibliothek wird aktualisiert (${items.length} Titel) …');
     final r = await UnreadCounts.instance.updateNow(items);
     if (r == null) return;
-    showGlobalSnack(
-      r.newItems == 0
-          ? 'Keine neuen Kapitel oder Folgen'
-          : '${r.newItems} neue in ${r.titles} Titeln'
-              '${r.failed > 0 ? ' · ${r.failed} nicht erreichbar' : ''}',
-    );
+    reportLibraryUpdate(r);
   }
 
   Future<void> _toggleDone(LibraryUpdate u) async {
@@ -265,6 +261,23 @@ class _LibraryUpdatesScreenState extends State<LibraryUpdatesScreen> {
             tooltip: 'Alles aktualisieren',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () => unawaited(_updateAll()),
+          ),
+          // Titles the last update could not refresh → tap for the list.
+          ValueListenableBuilder<List<UpdateFailure>>(
+            valueListenable: UnreadCounts.instance.lastFailures,
+            builder: (context, failed, _) => failed.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    tooltip: 'Nicht aktualisiert (${failed.length})',
+                    icon: Badge(
+                      label: Text('${failed.length}'),
+                      child: const Icon(
+                        Icons.error_outline_rounded,
+                        color: Colors.orangeAccent,
+                      ),
+                    ),
+                    onPressed: () => showUpdateFailures(context),
+                  ),
           ),
           ListenableBuilder(
             listenable: LibraryUpdates.instance,

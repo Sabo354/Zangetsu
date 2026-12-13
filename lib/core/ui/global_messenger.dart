@@ -13,11 +13,24 @@ final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
 /// `navigatorKey`.
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
-void showGlobalSnack(String message) {
+void showGlobalSnack(
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration? duration,
+}) {
+  final hasAction = actionLabel != null && onAction != null;
   rootMessengerKey.currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      SnackBar(
+        content: Text(message),
+        duration:
+            duration ?? Duration(seconds: hasAction ? 6 : 2),
+        action: hasAction
+            ? SnackBarAction(label: actionLabel, onPressed: onAction)
+            : null,
+      ),
     );
 }
 
