@@ -19,7 +19,7 @@ Future<void> showCategoryPicker(BuildContext context, MediaItem item) async {
   final store = sl<CategoryStore>();
 
   if (store.all().isEmpty) {
-    final made = await _promptNewCategory(context, store);
+    final made = await promptNewCategory(context, store);
     if (made == null || !context.mounted) return;
   }
 
@@ -69,7 +69,7 @@ Future<void> showCategoryPicker(BuildContext context, MediaItem item) async {
                 style: AppText.body.copyWith(color: AppColors.accent),
               ),
               onTap: () async {
-                final made = await _promptNewCategory(ctx, store);
+                final made = await promptNewCategory(ctx, store);
                 // Filing it straight away saves a second trip through the sheet.
                 if (made != null) {
                   await store.setMembership(item, made.id, true);
@@ -87,7 +87,7 @@ Future<void> showCategoryPicker(BuildContext context, MediaItem item) async {
 
 /// Name a new category. Returns null when cancelled, blank, or the name is
 /// already taken — two tabs reading the same would be indistinguishable.
-Future<ListCategory?> _promptNewCategory(
+Future<ListCategory?> promptNewCategory(
   BuildContext context,
   CategoryStore store,
 ) async {

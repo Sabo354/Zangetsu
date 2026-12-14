@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:hive/hive.dart';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
@@ -18,6 +20,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/row_skeleton.dart';
 import '../detail/detail_screen.dart';
 import '../search/browse_source_screen.dart' show canonicalTargetFor;
@@ -107,6 +110,56 @@ class SourceCatalogueHomeContentState
   Timer? _sectionUpdateTimer;
   List<HomeSection>? _pendingSections;
 
+  // Sabo: "Alle Quellen" shows every installed source, also ones the app
+  // doesn't classify as this mode. Remembered on the device.
+  static const String _showAllKey = 'sourceCatalogueShowAll';
+  bool _showAll = Hive.isBoxOpen('ui_prefs') &&
+      Hive.box('ui_prefs').get(_showAllKey) == true;
+  Timer? _waitForSources;
+  int _waitTicks = 0;
+
+  Future<void> _setShowAll(bool v) async {
+    if (Hive.isBoxOpen('ui_prefs')) {
+      await Hive.box('ui_prefs').put(_showAllKey, v);
+    }
+    if (!mounted) return;
+    setState(() {
+      _showAll = v;
+      _sources = _sourcesForMode();
+      final keep = _sources.any((s) => s.id == _sourceId);
+      if (!keep) {
+        _generation++;
+        _sourceId = _chooseSourceId(_sourceId);
+        _sections = null;
+      }
+    });
+    _rememberSource();
+    if (_sourceId != null && _sections == null) _load(reset: true);
+    _ensureWaiting();
+  }
+
+  /// Extensions finish loading after Home is built (on TV especially), so an
+  /// empty list is re-checked for a while instead of staying "no sources".
+  void _ensureWaiting() {
+    if (_sources.isNotEmpty || _waitForSources != null) return;
+    _waitTicks = 0;
+    _waitForSources = Timer.periodic(const Duration(seconds: 2), (t) {
+      _waitTicks++;
+      final next = _sourcesForMode();
+      if (!mounted || next.isNotEmpty || _waitTicks > 45) {
+        t.cancel();
+        _waitForSources = null;
+      }
+      if (!mounted || next.isEmpty) return;
+      setState(() {
+        _sources = next;
+        _sourceId = _chooseSourceId(widget.initialSourceId);
+      });
+      _rememberSource();
+      if (_sourceId != null) _load(reset: true);
+    });
+  }
+
   ContentMode _modeFor(SourceCatalogueHomeContent widget) =>
       widget.mode ??
       (sl.isRegistered<ContentModeCubit>()
@@ -128,7 +181,7 @@ class SourceCatalogueHomeContentState
     _sources = _sourcesForMode();
     _sourceId = _chooseSourceId(widget.initialSourceId);
     _rememberSource();
-    if (_sourceId != null) _load(reset: true);
+    if (_sourceId != null) _load(reset: true);    _ensureWaiting();
   }
 
   @override
@@ -211,6 +264,15 @@ class SourceCatalogueHomeContentState
     if (sourceId != null) widget.onSourceSelected?.call(sourceId);
   }
 
+  /// Installed sources this mode's filter leaves out.
+  int get _hiddenByMode {
+    if (_showAll) return 0;
+    final all = _repository.loadedSources
+        .where((s) => s.id != 'stremio')
+        .length;
+    return all - _sources.where((s) => s.id != 'stremio').length;
+  }
+
   List<({String id, String name})> _sourcesForMode() => _repository
       .loadedSources
       .where((source) {
@@ -218,6 +280,7 @@ class SourceCatalogueHomeContentState
         // Stremio has its own catalogue toggle; never select it as a fallback.
         if (widget.initialSourceId == 'stremio') return id == 'stremio';
         if (id == 'stremio') return false;
+        if (_showAll) return true;
         return sourceIdMatchesContentMode(id, _mode);
       })
       .toList(growable: false);
@@ -410,6 +473,7 @@ class SourceCatalogueHomeContentState
 
   @override
   void dispose() {
+    _waitForSources?.cancel();
     _sectionUpdateTimer?.cancel();
     widget.controller?._detach(_controllerOwner);
     _stremioManager?.removeListener(_onStremioChanged);
@@ -427,9 +491,20 @@ class SourceCatalogueHomeContentState
     // No hero lives in this widget to absorb the dropped first row the way
     // the main Home screen's does — show every row the source returned.
     final rows = sections;
+    // A source can return several rows from one home entry (AllMovieLand
+    // returns eight from "Home"), and every row then carries the same
+    // categoryId. Count repeats so each row still gets its own key.
+    final seen = <String, int>{};
     final keys = [
       for (var i = 0; i < rows.length; i++)
-        ValueKey(rows[i].more?.categoryId ?? '${rows[i].title}:$i'),
+        ValueKey((
+          rows[i].more?.categoryId ?? '${rows[i].title}:$i',
+          seen.update(
+            rows[i].more?.categoryId ?? '${rows[i].title}:$i',
+            (n) => n + 1,
+            ifAbsent: () => 0,
+          ),
+        )),
     ];
     final indices = {for (var i = 0; i < keys.length; i++) keys[i]: i};
     return SliverMainAxisGroup(
@@ -455,16 +530,38 @@ class SourceCatalogueHomeContentState
     children: [
       if (_sources.isEmpty && _sourceId == 'stremio')
         _stremioEmptyState()
-      else if (_sources.isEmpty)
+      else if (_sources.isEmpty) ...[
         _emptyState(
           icon: Icons.extension_off_rounded,
-          title: 'No sources available',
-          message: 'Install a source to browse its catalogue here.',
-          action: _openSources,
-          actionLabel: 'Browse sources',
-        )
-      else ...[
-        if (widget.showSourcePicker) _sourcePicker(),
+          title: _waitForSources != null
+              ? 'Quellen werden geladen …'
+              : 'Keine passenden Quellen',
+          message: _hiddenByMode > 0
+              ? '$_hiddenByMode installierte Quellen werden hier nicht als '
+                    'passend erkannt. Mit „Alle Quellen anzeigen“ kannst du '
+                    'sie trotzdem durchsuchen.'
+              : 'Auf diesem Gerät ist noch keine Quelle geladen. Installiere '
+                    'sie unter Quellen (pro Gerät, auch auf dem Fernseher).',
+          action: _hiddenByMode > 0 ? () => _setShowAll(true) : _openSources,
+          actionLabel: _hiddenByMode > 0
+              ? 'Alle Quellen anzeigen'
+              : 'Quellen öffnen',
+        ),
+      ] else ...[
+        if (widget.showSourcePicker || _showAll)
+          _sourcePicker()
+        else
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: TextButton.icon(
+                onPressed: () => _setShowAll(true),
+                icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                label: const Text('Alle Quellen anzeigen'),
+              ),
+            ),
+          ),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 150),
           switchInCurve: Curves.easeOut,
@@ -600,6 +697,15 @@ class SourceCatalogueHomeContentState
                 ),
               ),
             ),
+            const SizedBox(width: 8),
+            FilterChip(
+              label: const Text('Alle'),
+              tooltip: 'Alle installierten Quellen zeigen',
+              selected: _showAll,
+              showCheckmark: false,
+              selectedColor: AppColors.accent.withValues(alpha: 0.25),
+              onSelected: (v) => _setShowAll(v),
+            ),
           ],
         ),
       ),
@@ -617,6 +723,7 @@ class SourceCatalogueHomeContentState
       return PosterCard(
         title: item.title,
         logoItem: item,
+        surface: CustomPosterSurface.home,
         imageUrl: item.cover,
         headers: item.coverHeaders,
         cellWidth: posterRowWidth(context),

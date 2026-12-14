@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:watch_app/core/hive/hive_key.dart';
@@ -22,6 +23,10 @@ class ReadStore {
 
   static const String boxName = 'read_positions';
 
+  /// Bumped on every saved position / read mark, so the library's unread
+  /// counter can refresh without polling.
+  static final ValueNotifier<int> changes = ValueNotifier(0);
+
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) {
       await openBoxSafely<Map>(boxName);
@@ -41,6 +46,7 @@ class ReadStore {
     String chapterId, {
     required int pos,
     required int total,
+    int? sentenceIndex,
   }) async {
     if (IncognitoMode.on) return; // incognito: don't remember reading position
     final key = _key(sourceId, showId, chapterId);
@@ -48,12 +54,22 @@ class ReadStore {
     // this, marking a chapter read and then scrolling a single pixel wiped the
     // flag on the next autosave and the chapter quietly un-marked itself.
     final prev = _box.get(key);
-    final wasMarkedRead = prev is Map && prev['read'] == true;
+    final wasMarkedRead = prev?['read'] == true;
+    final wasFinished = finished(sourceId, showId, chapterId);
+    final sentence = sentenceIndex ?? prev?['sentenceIndex'];
     await _box.put(key, {
       'pos': pos,
       'total': total,
       if (wasMarkedRead) 'read': true,
+      'sentenceIndex': ?sentence,
     });
+    // The reader autosaves about once a second while you scroll. Only a
+    // change in read/unread matters to listeners (library unread counter),
+    // so don't wake them for every position write — that rebuilt the
+    // library mid-scroll and made the reader stutter.
+    if (finished(sourceId, showId, chapterId) != wasFinished) {
+      changes.value++;
+    }
   }
 
   ({int pos, int total})? get(
@@ -69,6 +85,10 @@ class ReadStore {
       total: (m['total'] as num?)?.toInt() ?? 0,
     );
   }
+
+  int? sentenceIndex(String sourceId, String showId, String chapterId) =>
+      (_box.get(_key(sourceId, showId, chapterId))?['sentenceIndex'] as num?)
+          ?.toInt();
 
   /// True when the chapter is effectively done: last page (manga) or ≥95%
   /// scrolled (novel, where total is always 1000).
@@ -98,9 +118,49 @@ class ReadStore {
       m['read'] = true;
     } else {
       m.remove('read');
+      m.remove('sentenceIndex');
       m['pos'] = 0;
     }
     await _box.put(key, m);
+    changes.value++;
+  }
+
+  /// Marks many chapters read in one batch write (backup import).
+  Future<void> setReadMany(
+    Iterable<({String sourceId, String showId, String chapterId})> chapters,
+  ) async {
+    final writes = <String, Map>{};
+    for (final c in chapters) {
+      final key = _key(c.sourceId, c.showId, c.chapterId);
+      final raw = writes[key] ?? _box.get(key);
+      final m = raw == null
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(raw);
+      m['read'] = true;
+      writes[key] = m;
+    }
+    if (writes.isEmpty) return;
+    await _box.putAll(writes);
+    changes.value++;
+  }
+
+  /// Marks many chapters unread in one batch write.
+  Future<void> setUnreadMany(
+    Iterable<({String sourceId, String showId, String chapterId})> chapters,
+  ) async {
+    final writes = <String, Map>{};
+    for (final c in chapters) {
+      final key = _key(c.sourceId, c.showId, c.chapterId);
+      final raw = writes[key] ?? _box.get(key);
+      if (raw == null) continue;
+      final m = Map<String, dynamic>.from(raw);
+      m.remove('read');
+      m['pos'] = 0;
+      writes[key] = m;
+    }
+    if (writes.isEmpty) return;
+    await _box.putAll(writes);
+    changes.value++;
   }
 
   bool finished(String sourceId, String showId, String chapterId) {

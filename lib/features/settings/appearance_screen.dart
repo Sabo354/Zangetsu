@@ -1,6 +1,9 @@
+import '../../core/prefs/library_layout_prefs.dart';
+import 'library_layout_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../../core/ui/settings_search_target.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -404,7 +407,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       backgroundColor: AppColors.bg,
       // Matches the row that opens it in Interface → Look.
       appBar: settingsAppBar('Theme & colour'),
-      body: ListView(
+      body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 4, bottom: 32),
         children: [
           // ── Accent colour ─────────────────────────────────────────────────
@@ -417,39 +420,41 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             opacity: ThemeController.materialYou ? 0.4 : 1,
             child: SizedBox(
               height: 100,
-              child: ListView.separated(
+              child: SettingsSearchList(
                 scrollDirection: Axis.horizontal,
-                // Align with SettingsCard's margin so the strip lines up with
-                // the cards below it.
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 clipBehavior: Clip.none,
-                itemCount: presets.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (_, i) {
-                  if (i == presets.length) {
-                    return _CustomCard(
+                children: [
+                  for (final (name, color) in presets) ...[
+                    _AccentCard(
+                      name: name,
+                      color: color,
+                      selected:
+                          !_accentIsCustom &&
+                          AppColors.accent.toARGB32() == color.toARGB32(),
+                      isDefault: ThemeController.isDefault(color),
+                      onTap: () async {
+                        if (_blockedByMaterialYou()) return;
+                        await _updateProfileTheme(
+                          accentColor: color.toARGB32(),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  SettingsSearchTarget.reveal(
+                    context,
+                    context.l10n.customColour,
+                    (_) => _CustomCard(
                       selected: _accentIsCustom,
                       currentColor: AppColors.accent,
                       onTap: () {
                         if (_blockedByMaterialYou()) return;
                         _pickCustom();
                       },
-                    );
-                  }
-                  final (name, color) = presets[i];
-                  return _AccentCard(
-                    name: name,
-                    color: color,
-                    selected:
-                        !_accentIsCustom &&
-                        AppColors.accent.toARGB32() == color.toARGB32(),
-                    isDefault: ThemeController.isDefault(color),
-                    onTap: () async {
-                      if (_blockedByMaterialYou()) return;
-                      await _updateProfileTheme(accentColor: color.toARGB32());
-                    },
-                  );
-                },
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -529,6 +534,19 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           SettingsSectionLabel(context.l10n.display),
           SettingsCard(
             children: [
+              // Per profile: each profile keeps its own choice.
+              SettingsTile(
+                icon: Icons.grid_view_rounded,
+                title: 'Bibliothek-Ansicht',
+                subtitle: 'Kategorien als Reiter oder als Kacheln · pro Profil',
+                trailing: Text(
+                  LibraryLayoutPrefs.layout == LibraryLayout.tiles
+                      ? 'Kacheln'
+                      : 'Reiter',
+                  style: AppText.caption,
+                ),
+                onTap: _pickLibraryLayout,
+              ),
               _switchTile(
                 icon: Icons.auto_awesome_motion_outlined,
                 title: context.l10n.animateLists,
@@ -556,11 +574,20 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             children: [
               _switchTile(
                 icon: Icons.swap_vert_rounded,
-                title: 'Reverse episode list always on',
+                title: 'Anime: neueste Folgen zuerst',
                 subtitle:
                     'Every detail screen opens newest-first; the list button still flips it for that visit',
                 value: DetailPrefs.reverseEpisodesDefault,
                 onChanged: DetailPrefs.setReverseEpisodesDefault,
+                subtitleMaxLines: null,
+              ),
+              _switchTile(
+                icon: Icons.menu_book_rounded,
+                title: 'Manga: neueste Kapitel zuerst',
+                subtitle:
+                    'Die Kapitelliste beginnt mit dem neuesten Kapitel; der Listen-Knopf dreht sie für diesen Besuch um',
+                value: DetailPrefs.reverseChaptersDefault,
+                onChanged: DetailPrefs.setReverseChaptersDefault,
                 subtitleMaxLines: null,
               ),
             ],
@@ -593,6 +620,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       ),
     );
     return true;
+  }
+
+  Future<void> _pickLibraryLayout() async {
+    await showLibraryLayoutPicker(context);
+    if (mounted) setState(() {});
   }
 
   /// Every choice previewed in its OWN face — a list of names all set in the

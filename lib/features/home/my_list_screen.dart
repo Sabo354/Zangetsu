@@ -10,15 +10,28 @@ import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
+import '../../core/models/episode.dart';
 import '../../core/models/media_item.dart';
 import '../../core/anilist/anilist_service.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../l10n/ui_strings.dart';
-import '../../core/ui/reveal_item.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../core/ui/anilist_custom_lists_sheet.dart';
+import '../../core/prefs/library_layout_prefs.dart';
+import '../../core/cache/cover_prefetch.dart';
+import '../../core/cache/detail_disk_cache.dart';
+import '../../core/reading/read_store.dart';
+import '../../core/reading/reader_overrides.dart';
+import '../../core/playback/resume_store.dart';
+import '../../core/repository/catalogue_repository.dart';
+import '../migrate/migrate_screen.dart';
+import 'update_failures_sheet.dart';
+import '../reader/manga_reader_screen.dart';
+import '../reader/novel_reader_screen.dart';
 import '../../core/prefs/list_sort.dart';
+import '../../core/reading/unread_counts.dart';
+import '../../core/reading/library_updates.dart';
 import '../../core/models/watch_status.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/playback/series_groups.dart';
@@ -38,6 +51,7 @@ import '../../core/ui/placement_slide.dart';
 import 'animated_library_grid.dart';
 import '../../core/ui/disintegrating_poster.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/series_stacked_cover.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/ui/states.dart';
@@ -49,8 +63,10 @@ import '../detail/detail_screen.dart';
 import 'cubit/my_list_cubit.dart';
 import 'series_screen.dart';
 import 'cubit/tracker_list_cubit.dart';
+import 'arrange_tabs_screen.dart';
 import 'library_filter.dart';
 import 'library_tabs.dart';
+import 'library_updates_screen.dart';
 import 'my_list_screen_tv.dart';
 import 'search_screen.dart';
 
@@ -140,6 +156,8 @@ class _MyListView extends StatefulWidget {
 
 class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   late WatchStatus? _statusFilter = widget.initialStatus; // null = All
+  // Until a tab is tapped, the first tab (Watching by default) is on screen.
+  bool _pickedTab = false;
 
   /// Selected AniList custom list, or null. Separate from [_categoryFilter]:
   /// that one is ours and local, this one is AniList's own and lives on their
@@ -253,6 +271,36 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     return defaultSortFor(isMyList: isMyList);
   }
 
+  // Sabo: every category of the own list keeps its own sort.
+  String _sortScope(BuildContext context, String viewId) =>
+      '${_selectedKind(context).name}:$viewId';
+
+  ListSort _sortForView(
+    BuildContext context,
+    String viewId, {
+    required bool isMyList,
+  }) {
+    if (!isMyList) return _sortFor(isMyList: false);
+    final chosen = ListSortPrefs.forScope(_sortScope(context, viewId)).$1 ?? _sort;
+    if (chosen != null && optionsFor(isMyList: true).contains(chosen)) {
+      return chosen;
+    }
+    return defaultSortFor(isMyList: true);
+  }
+
+  bool _descForView(
+    BuildContext context,
+    String viewId, {
+    required bool isMyList,
+  }) {
+    if (!isMyList) return _sortDesc;
+    return ListSortPrefs.forScope(_sortScope(context, viewId)).$2 ?? _sortDesc;
+  }
+
+  void _onLayoutChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openItem(
     BuildContext context,
     MediaItem item, {
@@ -277,6 +325,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    LibraryLayoutPrefs.changes.addListener(_onLayoutChanged);
+    CoverPrefetch.startOnce();
     final cats = _cats;
     if (cats != null && !sl<AppMode>().isTv) {
       _categoryCounts = LibraryCategoryCounts(cats);
@@ -290,6 +340,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    LibraryLayoutPrefs.changes.removeListener(_onLayoutChanged);
     _categoryCounts?.store.revision.removeListener(_onCategoriesChanged);
     // Screen popped mid-dissolve: the delete was already confirmed, so commit
     // instead of resurrecting the item on the way back in.
@@ -330,23 +381,17 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       _restoreScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        final saved = TrackerSwitchPrefs.lastTracker();
-        if (saved == null) return;
-        final cubit = context.read<TrackerListCubit>();
-        if (!cubit.state.isMyList) return;
-        Tracker? match;
-        for (final t in sl<TrackerHub>().connected) {
-          if (t.displayName == saved) {
-            match = t;
-            break;
-          }
-        }
-        if (match != null) {
-          cubit.selectTracker(match, kind: libraryKindForTracker(match, _kind));
-        }
+        if (!context.read<TrackerListCubit>().state.isMyList) return;
+        _applyRememberedList(context, _kind);
       });
     }
-    return Scaffold(
+    return PopScope(
+      // Back first ends the selection, like Mihon.
+      canPop: _picked.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _picked.isNotEmpty) setState(_picked.clear);
+      },
+      child: Scaffold(
       backgroundColor: AppColors.bg,
       // bottom: false — the shell's floating dock overlays the content
       // (extendBody); a full SafeArea would clip the grid at the dock's top
@@ -358,7 +403,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _header(context),
+                _picked.isNotEmpty
+                    ? _selectionBar(context)
+                    : _header(context),
                 if (_searching) _searchField(context),
                 if (widget.pinnedTracker == null) _kindTabs(context),
                 Expanded(
@@ -371,6 +418,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           },
         ),
       ),
+    ),
     );
   }
 
@@ -540,6 +588,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  // Neuigkeiten: new chapters / episodes found by updates.
+                  if (widget.pinnedTracker == null) ...[
+                    _updatesButton(context),
+                    const SizedBox(width: 8),
+                  ],
                   _pillIcon(
                     _searching ? Icons.close_rounded : Icons.search_rounded,
                     l10n.search2,
@@ -595,14 +648,22 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             kind: libraryKindForTracker(tracker, _kind),
           );
         }
-        unawaited(TrackerSwitchPrefs.saveLastTracker(tracker?.displayName));
+        // Remembered per side: video (anime/movies/series) vs reading
+        // (manga/novels).
+        unawaited(
+          TrackerSwitchPrefs.saveLastTracker(
+            tracker?.displayName,
+            reading: _selectedKind(context).isReading,
+          ),
+        );
       },
     );
   }
 
   Widget _libraryOptionsButton(BuildContext context) {
     final isMyList = context.read<TrackerListCubit>().state.isMyList;
-    final active = _sortFor(isMyList: isMyList);
+    final active = _sortForView(context, _shownTab, isMyList: isMyList);
+    final activeDesc = _descForView(context, _shownTab, isMyList: isMyList);
 
     return MenuAnchor(
       animated: true,
@@ -644,6 +705,65 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             );
           },
         ),
+        // Own list: manual library update (new chapters / episodes).
+        if (isMyList)
+          MenuItemButton(
+            onPressed: () => unawaited(_updateLibraryNow(context)),
+            style: _libraryMenuItemStyle(),
+            leadingIcon: Icon(
+              Icons.refresh_rounded,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            child: const Text('Bibliothek aktualisieren'),
+          ),
+        if (isMyList)
+          MenuItemButton(
+            onPressed: () => showUpdateSkipSettings(context),
+            style: _libraryMenuItemStyle(),
+            leadingIcon: Icon(
+              Icons.tune_rounded,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            child: const Text('Update-Einstellungen …'),
+          ),
+        MenuItemButton(
+          onPressed: () => unawaited(
+            LibraryLayoutPrefs.setHideAll(!LibraryLayoutPrefs.hideAll),
+          ),
+          style: _libraryMenuItemStyle(),
+          leadingIcon: Icon(
+            LibraryLayoutPrefs.hideAll
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
+          child: Text(
+            LibraryLayoutPrefs.hideAll
+                ? '„Alle“ wieder anzeigen'
+                : '„Alle“ ausblenden',
+          ),
+        ),
+        if (isMyList && _shownTab.startsWith('cat:'))
+          MenuItemButton(
+            onPressed: () {
+              final id = _shownTab.substring(4);
+              final c = sl<CategoryStore>()
+                  .all()
+                  .where((c) => c.id == id)
+                  .firstOrNull;
+              if (c != null) unawaited(_pickCategoryReadMode(c));
+            },
+            style: _libraryMenuItemStyle(),
+            leadingIcon: const Icon(
+              Icons.chrome_reader_mode_outlined,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            child: const Text('Leserichtung dieser Kategorie'),
+          ),
         // Tracker lists only: the own list carries no watched counts,
         // so there is nothing to count down and the toggle hides itself.
         if (!isMyList)
@@ -664,6 +784,22 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 child: Text(menuContext.l10n.newEpisodeBadges),
               );
             },
+          ),
+        if (isMyList)
+          MenuItemButton(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ArrangeTabsScreen(
+                    reading: _selectedKind(context).isReading,
+                  ),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+            style: _libraryMenuItemStyle(),
+            leadingIcon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            child: const Text('Arrange tabs'),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -688,7 +824,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 : const SizedBox(width: 18),
             trailingIcon: option == active
                 ? Icon(
-                    _sortDesc
+                    activeDesc
                         ? Icons.arrow_downward_rounded
                         : Icons.arrow_upward_rounded,
                     color: AppColors.accent,
@@ -734,6 +870,20 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
   void _onLibraryMenuSelected(BuildContext context, ListSort action) {
     final isMyList = context.read<TrackerListCubit>().state.isMyList;
+    if (isMyList) {
+      // Own list: saved for the category on screen only.
+      final viewId = _shownTab;
+      final active = _sortForView(context, viewId, isMyList: true);
+      final desc = _descForView(context, viewId, isMyList: true);
+      final newDesc = action == active ? !desc : action != ListSort.title;
+      unawaited(
+        ListSortPrefs.saveScope(_sortScope(context, viewId), action, newDesc)
+            .then((_) {
+          if (mounted) setState(() {});
+        }),
+      );
+      return;
+    }
     final active = _sortFor(isMyList: isMyList);
     setState(() {
       // Same option again flips direction; a new one starts in the familiar
@@ -816,6 +966,61 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
   /// Rename or delete a category (long-press its tab). Deleting keeps every
   /// title — it only drops the label.
+  static String _readModeLabel(String? mode) => switch (mode) {
+    'ltr' => 'Links nach rechts',
+    'rtl' => 'Rechts nach links (Manga)',
+    'vertical' => 'Von oben nach unten (Webtoon)',
+    _ => 'Standard (aus den Einstellungen)',
+  };
+
+  /// Reading direction for every title in category [c] (a title's own
+  /// setting in the reader still wins).
+  Future<void> _pickCategoryReadMode(ListCategory c) async {
+    final store = sl<ReaderOverrideStore>();
+    final current = store.categoryMode(c.id);
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('Leserichtung: ${c.name}', style: AppText.title),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Gilt für alle Mangas in dieser Kategorie. Was du im Reader '
+                'für einen einzelnen Manga einstellst, hat Vorrang.',
+                style: AppText.caption,
+              ),
+            ),
+            for (final m in const ['', 'ltr', 'rtl', 'vertical'])
+              ListTile(
+                title: Text(_readModeLabel(m.isEmpty ? null : m)),
+                trailing: (m.isEmpty ? current == null : current == m)
+                    ? Icon(Icons.check, color: AppColors.accent)
+                    : null,
+                onTap: () => Navigator.pop(ctx, m),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    await store.setCategoryMode(c.id, picked.isEmpty ? null : picked);
+    showGlobalSnack('Leserichtung für „${c.name}“: ${_readModeLabel(picked.isEmpty ? null : picked)}');
+  }
+
   Future<void> _manageCategory(BuildContext context, ListCategory c) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -843,6 +1048,18 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               onTap: () => Navigator.pop(ctx, 'rename'),
             ),
             ListTile(
+              leading: const Icon(
+                Icons.chrome_reader_mode_outlined,
+                color: AppColors.textSecondary,
+              ),
+              title: const Text('Leserichtung'),
+              subtitle: Text(
+                _readModeLabel(sl<ReaderOverrideStore>().categoryMode(c.id)),
+                style: AppText.caption,
+              ),
+              onTap: () => Navigator.pop(ctx, 'readmode'),
+            ),
+            ListTile(
               leading: Icon(
                 Icons.delete_outline_rounded,
                 color: AppColors.accent,
@@ -860,6 +1077,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       ),
     );
     if (action == null || !mounted) return;
+
+    if (action == 'readmode') {
+      await _pickCategoryReadMode(c);
+      return;
+    }
 
     if (action == 'delete') {
       await sl<CategoryStore>().delete(c.id);
@@ -904,6 +1126,63 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       return;
     }
     setState(() {});
+  }
+
+  /// Header button for the Neuigkeiten screen, with the number of updates
+  /// that arrived since it was last opened.
+  Widget _updatesButton(BuildContext context) {
+    return ListenableBuilder(
+      listenable: LibraryUpdates.instance,
+      builder: (context, _) {
+        final unseen = LibraryUpdates.instance.unseenCount;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            _pillIcon(
+              Icons.new_releases_outlined,
+              'Neuigkeiten',
+              () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      LibraryUpdatesScreen(
+                        startOnReading: _kind.isReading,
+                        onUpdateAll: () => _updateLibraryNow(context),
+                      ),
+                ),
+              ),
+              active: unseen > 0,
+            ),
+            if (unseen > 0)
+              Positioned(
+                right: -4,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  constraints: const BoxConstraints(minWidth: 18),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: AppColors.bg, width: 1.5),
+                  ),
+                  child: Text(
+                    unseen > 99 ? '99+' : '$unseen',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _pillIcon(
@@ -985,6 +1264,29 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     ),
   );
 
+  /// Switches to the list remembered for [kind]'s side (video or reading):
+  /// a connected tracker by name, otherwise the app's own list. Does nothing
+  /// on a screen opened for one specific tracker.
+  void _applyRememberedList(BuildContext context, ContentMode kind) {
+    if (widget.pinnedTracker != null) return;
+    final cubit = context.read<TrackerListCubit>();
+    final saved = TrackerSwitchPrefs.lastTracker(reading: kind.isReading);
+    Tracker? match;
+    if (saved != null) {
+      for (final t in sl<TrackerHub>().connected) {
+        if (t.displayName == saved) {
+          match = t;
+          break;
+        }
+      }
+    }
+    if (match == null) {
+      cubit.selectMyList();
+    } else if (cubit.state.tracker != match) {
+      cubit.selectTracker(match, kind: libraryKindForTracker(match, kind));
+    }
+  }
+
   ContentMode _selectedKind(BuildContext context) => libraryKindForTracker(
     context.read<TrackerListCubit>().state.tracker,
     widget.pinnedTracker == null
@@ -1045,6 +1347,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                             _kind = k;
                             _dropCategoryForeignTo(k);
                             context.read<TrackerListCubit>().selectKind(k);
+                            // Video and reading each keep their own list
+                            // (e.g. anime → AniList, manga → own list).
+                            if (selected.isReading != k.isReading) {
+                              _applyRememberedList(context, k);
+                            }
                           }),
                           child: Center(
                             child: Text(
@@ -1083,7 +1390,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           return RefreshIndicator(
             color: AppColors.accent,
             backgroundColor: AppColors.surface,
-            onRefresh: () => sl<MyListStore>().pullFromCloud(),
+            // The grid sits inside the tab pages, one scroll level down —
+            // the default (depth 0 only) never saw the pull.
+            notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+            onRefresh: () => _pullToRefreshMyList(context),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
@@ -1105,14 +1415,96 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             onRemove: (item, commit) => _animatedRemove(entry, commit),
           ),
         );
-        return RefreshIndicator(
-          color: AppColors.accent,
-          backgroundColor: AppColors.surface,
-          onRefresh: () => sl<MyListStore>().pullFromCloud(),
-          child: grid,
+        return Stack(
+          children: [
+            RefreshIndicator(
+              color: AppColors.accent,
+              backgroundColor: AppColors.surface,
+              // The grid sits inside the tab pages, one scroll level down —
+              // the default (depth 0 only) never saw the pull.
+              notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+              onRefresh: () => _pullToRefreshMyList(context),
+              child: grid,
+            ),
+            // Library update progress (pull-to-refresh / menu button).
+            Positioned(
+              top: 0,
+              left: 16,
+              right: 16,
+              child: ValueListenableBuilder<double?>(
+                valueListenable: UnreadCounts.instance.updateProgress,
+                builder: (context, progress, _) => progress == null
+                    ? const SizedBox.shrink()
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: progress == 0 ? null : progress,
+                          minHeight: 3,
+                          color: AppColors.accent,
+                          backgroundColor: AppColors.surface2,
+                        ),
+                      ),
+              ),
+            ),
+          ],
         );
       },
     );
+  }
+
+  /// Pull-to-refresh on the own list: sync the saved list, then start a
+  /// library update (new chapters / episodes) in the background. The spinner
+  /// closes right away; the bar on top of the grid shows the update.
+  Future<void> _pullToRefreshMyList(BuildContext context) async {
+    try {
+      await sl<MyListStore>().pullFromCloud();
+    } catch (_) {}
+    if (!context.mounted) return;
+    // Sabo: pulling inside a category checks only that category; on the
+    // tile overview / "Alle" it checks everything.
+    final tiles = LibraryLayoutPrefs.layout == LibraryLayout.tiles &&
+        _query.trim().isEmpty;
+    final view = _shownView;
+    final onlyThis =
+        view != null && view.id != 'all' && (!tiles || _tileOpen);
+    unawaited(
+      _updateLibraryNow(
+        context,
+        only: onlyThis ? view.test : null,
+        label: onlyThis ? view.label : null,
+      ),
+    );
+  }
+
+  /// Mihon-style "Update library" for the kind on screen (manga, anime, …):
+  /// re-reads every title's chapter / episode list and reports what's new.
+  Future<void> _updateLibraryNow(
+    BuildContext context, {
+    bool Function(MyListEntry)? only,
+    String? label,
+  }) async {
+    final counts = UnreadCounts.instance;
+    if (counts.isUpdating) {
+      showGlobalSnack('Bibliothek wird schon aktualisiert …');
+      return;
+    }
+    final kind = _kind;
+    final items = <MediaItem>[];
+    for (final e in context.read<MyListCubit>().state) {
+      if (!kind.matchesProvider(e.item.type)) continue;
+      if (only != null && !only(e)) continue;
+      if (e is SeriesCardEntry) {
+        items.addAll(e.memberItems);
+      } else {
+        items.add(e.item);
+      }
+    }
+    final reading = kind.isReading;
+    final what = label == null ? 'Bibliothek' : '„$label“';
+    showGlobalSnack('$what wird aktualisiert (${items.length} Titel) …');
+    final result = await counts.updateNow(items);
+    if (result == null) return;
+    reportLibraryUpdate(result, what: what, reading: reading);
   }
 
   // ── Tracker body (refresh + load/empty/error) ─────────────────────────────
@@ -1163,6 +1555,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     return RefreshIndicator(
       color: AppColors.accent,
       backgroundColor: AppColors.surface,
+      // The grid sits inside the tab pages, one scroll level down —
+      // the default (depth 0 only) never saw the pull.
+      notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
       onRefresh: () => context.read<TrackerListCubit>().refresh(),
       child:
           tlState.status == TrackerListStatus.ready &&
@@ -1260,7 +1655,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     // One entry per tab, in the order the row draws them. Each carries its own
     // test rather than a shared filter field, so the pages can live side by
     // side in a TabBarView and be swiped between.
-    final views = <LibraryTab>[
+    final hideAll = LibraryLayoutPrefs.hideAll;
+    final builtViews = <LibraryTab>[
+      if (!hideAll)
       LibraryTab(
         id: 'all',
         label: context.l10n.all,
@@ -1304,6 +1701,23 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             test: (e) => e.customLists.contains(name),
           ),
     ];
+    // "Alle" hidden but nothing else to show → keep it after all.
+    if (builtViews.isEmpty) {
+      builtViews.add(
+        LibraryTab(
+          id: 'all',
+          label: context.l10n.all,
+          count: modeEntries.length,
+          test: (_) => true,
+        ),
+      );
+    }
+    final views = isMyList
+        ? orderLibraryTabs(builtViews, (t) => t.id)
+        : builtViews;
+    final selectedId = (_pickedTab || widget.initialStatus != null || !isMyList)
+        ? _selectedTabId
+        : views.first.id;
 
     // The + creates a list on the AniList account; on My List it makes a local
     // category. Same gesture, different home. Parked beside the row rather
@@ -1315,9 +1729,12 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               ? () => _createAniListList(context, tracker)
               : null);
     final selectedView = views.firstWhere(
-      (view) => view.id == _selectedTabId,
+      (view) => view.id == selectedId,
       orElse: () => views.first,
     );
+    // The tab actually on screen ("Alle" hidden → the first category).
+    _shownTabId = selectedView.id;
+    _shownView = selectedView;
     final shuffleCandidates = modeEntries
         .where(
           (entry) =>
@@ -1335,18 +1752,34 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
     return LibraryTabs(
       tabs: views,
-      selectedId: _selectedTabId,
+      selectedId: selectedId,
       onSelected: _selectTab,
+      onOpenTileChanged: (id) => _tileOpen = id != null,
       onAdd: onAdd,
-      bodyFor: (view) {
+      // Tiles (Settings → Appearance, per profile). While searching, the
+      // tab row stays so results are visible across every list.
+      tiled:
+          LibraryLayoutPrefs.layout == LibraryLayout.tiles &&
+          _query.trim().isEmpty,
+      coversFor: (view) => sortLibrary(
+        modeEntries.where(view.test).toList(),
+        ListSort.added,
+        true,
+      ).take(4).map((e) => e.item).toList(),
+      // Rebuilds when unread counts arrive or reading progress changes, so the
+      // badges and the "Unread" sort stay current.
+      bodyFor: (view) => ListenableBuilder(
+        listenable: UnreadCounts.instance,
+        builder: (context, _) {
         final filtered = modeEntries
             .where((e) => view.test(e) && _matchesQuery(e))
             .toList();
-        final shown = sortLibrary(
-          filtered,
-          _sortFor(isMyList: isMyList),
-          _sortDesc,
-        );
+        // Loads missing / stale chapter & episode lists in the background.
+        if (isMyList) UnreadCounts.instance.ensureForEntries(filtered);
+        final viewSort = _sortForView(context, view.id, isMyList: isMyList);
+        final viewDesc = _descForView(context, view.id, isMyList: isMyList);
+        final shown = sortLibrary(filtered, viewSort, viewDesc);
+        if (isMyList) _pickable = shown;
         if (shown.isEmpty) {
           return EmptyState(
             icon: Icons.filter_list_off_rounded,
@@ -1361,7 +1794,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         // flashing back. Resorting still snaps — the key below remounts the
         // grid, exactly like today's instant grid.
         return AnimatedLibraryGrid<MyListEntry>(
-          key: ValueKey('${view.id}|${_sort?.name}|$_sortDesc'),
+          key: ValueKey('${view.id}|${viewSort.name}|$viewDesc'),
           items: shown,
           keyOf: _entryKey,
           // Bottom: clear the floating dock, which overlays content
@@ -1383,9 +1816,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             // Keyed by entry: the whole card (image element included) travels
             // to its new slot instead of a fresh card remounting there with
             // a fade-in. findChildIndexCallback on the grid makes the match.
-            return RevealItem(
+            // Sabo: no entrance animation in the library — covers are on
+            // the phone, they should just be there while scrolling.
+            return KeyedSubtree(
               key: ValueKey('cell:${_entryKey(entry)}'),
-              index: i,
               child: _posterCell(
                 entry,
                 slide: slide,
@@ -1397,7 +1831,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             );
           },
         );
-      },
+        },
+      ),
     );
   }
 
@@ -1428,7 +1863,12 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     final card = PosterCard(
       title: entry.item.title,
       logoItem: entry.item,
-      topLeftBadge: behindLabel(entry, context.l10n.comingSoonShort),
+      surface: CustomPosterSurface.library,
+      // Tracker lists keep their "behind" chip; the own list shows the
+      // Mihon-style unread / unwatched number.
+      topLeftBadge:
+          behindLabel(entry, context.l10n.comingSoonShort) ??
+          (isMyList ? UnreadCounts.instance.badgeFor(entry) : null),
       topRightBadge: entry is SeriesCardEntry
           ? null
           : isMyList && entry.item.sourceId == stremioSourceId
@@ -1445,7 +1885,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           : '${entry.item.type == ProviderType.manga || entry.item.type == ProviderType.novel ? 'Ch' : 'EP'} ${entry.progress}',
       headers: entry.item.coverHeaders,
       cellWidth: effectiveCellW,
-      onTap: () => entry is SeriesCardEntry
+      onTap: () => isMyList && _picked.isNotEmpty
+          ? _togglePick(entry)
+          : entry is SeriesCardEntry
           ? Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => SeriesScreen(
@@ -1457,8 +1899,57 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           : onTap(entry.item),
       // Long-press opens the per-card edit sheet (own list →
       // status/remove; tracker → the tracker editor).
-      onLongPress: onMore == null ? null : () => onMore(entry),
+      // Own list: long-press selects (Mihon-style); the edit sheet is in
+      // the selection's ⋮ menu.
+      onLongPress: isMyList
+          ? () {
+              _lastOnMore = onMore;
+              _togglePick(entry);
+            }
+          : onMore == null
+          ? null
+          : () => onMore(entry),
     );
+    final picked = isMyList && _picked.containsKey(exitingKey);
+    final canContinue = isMyList &&
+        _picked.isEmpty &&
+        entry is! SeriesCardEntry &&
+        (entry.item.type == ProviderType.manga ||
+            entry.item.type == ProviderType.novel) &&
+        (UnreadCounts.instance.unreadFor(entry.item) ?? 0) > 0;
+    final Widget decorated = (picked || canContinue)
+        ? Stack(
+            children: [
+              card,
+              if (canContinue)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: _ContinueButton(
+                    onTap: () => _continueReading(entry.item),
+                  ),
+                ),
+              if (picked)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.accent, width: 2.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.check_circle_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          )
+        : card;
     final visual = stacked
         ? Center(
             child: FractionallySizedBox(
@@ -1466,11 +1957,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               heightFactor: _stackedCoverScale,
               child: SeriesStackedCover(
                 covers: entry.memberItems,
-                child: card,
+                child: decorated,
               ),
             ),
           )
-        : card;
+        : decorated;
     return PlacementSlide(
       from: slide.from,
       duration: slide.duration,
@@ -1481,6 +1972,249 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         child: visual,
       ),
     );
+  }
+
+  // ── Selection (Mihon-style) ────────────────────────────────────────────
+
+  final Map<String, MyListEntry> _picked = {};
+  List<MyListEntry> _pickable = const [];
+  void Function(MyListEntry)? _lastOnMore;
+
+  void _togglePick(MyListEntry entry) {
+    final k = _entryKey(entry);
+    setState(() {
+      if (_picked.remove(k) == null) _picked[k] = entry;
+    });
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final n = _picked.length;
+    final single = n == 1 && _lastOnMore != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              color: AppColors.textSecondary,
+              onPressed: () => setState(_picked.clear),
+            ),
+            Expanded(
+              child: Text(
+                '$n ausgewählt',
+                style: AppText.body.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Als gelesen markieren',
+              icon: const Icon(Icons.done_all_rounded),
+              color: AppColors.textSecondary,
+              onPressed: () => _markPicked(read: true),
+            ),
+            IconButton(
+              tooltip: 'Als ungelesen markieren',
+              icon: const Icon(Icons.remove_done_rounded),
+              color: AppColors.textSecondary,
+              onPressed: () => _markPicked(read: false),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert_rounded),
+              iconColor: AppColors.textSecondary,
+              color: AppColors.surface2,
+              onSelected: (v) {
+                switch (v) {
+                  case 'read':
+                    _markPicked(read: true);
+                  case 'unread':
+                    _markPicked(read: false);
+                  case 'all':
+                    setState(() {
+                      for (final e in _pickable) {
+                        _picked[_entryKey(e)] = e;
+                      }
+                    });
+                  case 'invert':
+                    setState(() {
+                      final before = Map.of(_picked);
+                      _picked.clear();
+                      for (final e in _pickable) {
+                        final k = _entryKey(e);
+                        if (!before.containsKey(k)) _picked[k] = e;
+                      }
+                    });
+                  case 'migrate':
+                    final items = <MediaItem>[
+                      for (final e in _picked.values)
+                        if (e is SeriesCardEntry) ...e.memberItems else e.item,
+                    ];
+                    setState(_picked.clear);
+                    unawaited(MigrateScreen.open(context, items));
+                  case 'edit':
+                    final e = _picked.values.first;
+                    final more = _lastOnMore;
+                    setState(_picked.clear);
+                    more?.call(e);
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'read',
+                  child: Text('Alle markierten als gelesen'),
+                ),
+                const PopupMenuItem(
+                  value: 'unread',
+                  child: Text('Alle markierten als ungelesen'),
+                ),
+                const PopupMenuItem(
+                  value: 'migrate',
+                  child: Text('Migrieren (andere Quelle) …'),
+                ),
+                const PopupMenuItem(value: 'all', child: Text('Alle auswählen')),
+                const PopupMenuItem(
+                  value: 'invert',
+                  child: Text('Auswahl umkehren'),
+                ),
+                if (single)
+                  const PopupMenuItem(value: 'edit', child: Text('Bearbeiten …')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Chapter / episode list of one title: stored copy first, else the source.
+  Future<List<Episode>?> _episodesOf(MediaItem item) async {
+    final cached = DetailDiskCache.read(item.sourceId, item.url)?.episodes;
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      return await sl<CatalogueRepository>()
+          .episodes(item.url, sourceId: item.sourceId)
+          .timeout(const Duration(seconds: 45));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _markPicked({required bool read}) async {
+    final items = <MediaItem>[];
+    for (final e in _picked.values) {
+      if (e is SeriesCardEntry) {
+        items.addAll(e.memberItems);
+      } else {
+        items.add(e.item);
+      }
+    }
+    setState(_picked.clear);
+    showGlobalSnack(
+      read
+          ? '${items.length} Titel werden als gelesen markiert …'
+          : '${items.length} Titel werden als ungelesen markiert …',
+    );
+    var failed = 0;
+    final readStore = sl<ReadStore>();
+    final resume = sl<ResumeStore>();
+    final batch = <({String sourceId, String showId, String chapterId})>[];
+    for (final item in items) {
+      var ids = UnreadCounts.instance.chapterIds(item);
+      if (ids == null) {
+        final eps = await _episodesOf(item);
+        if (eps == null) {
+          failed++;
+          continue;
+        }
+        UnreadCounts.instance.remember(item, eps);
+        ids = [for (final e in eps) e.id];
+      }
+      final reading = item.type == ProviderType.manga ||
+          item.type == ProviderType.novel;
+      if (reading) {
+        for (final id in ids) {
+          batch.add((sourceId: item.sourceId, showId: item.id, chapterId: id));
+        }
+      } else {
+        for (final id in ids) {
+          await resume.setWatched(item.sourceId, item.url, id, watched: read);
+        }
+      }
+    }
+    if (batch.isNotEmpty) {
+      if (read) {
+        await readStore.setReadMany(batch);
+      } else {
+        await readStore.setUnreadMany(batch);
+      }
+    }
+    showGlobalSnack(
+      failed == 0
+          ? (read ? 'Als gelesen markiert' : 'Als ungelesen markiert')
+          : '${items.length - failed} markiert, $failed Quellen nicht erreichbar',
+    );
+  }
+
+  /// The play button on a cover: opens the first unread chapter.
+  Future<void> _continueReading(MediaItem item) async {
+    final eps = await _episodesOf(item);
+    if (!mounted) return;
+    if (eps == null || eps.isEmpty) {
+      showGlobalSnack('Kapitel konnten nicht geladen werden');
+      return;
+    }
+    UnreadCounts.instance.remember(item, eps);
+    // The reader wants the chapters oldest → newest. Sources list them
+    // newest first; with chapter numbers we sort, otherwise reverse.
+    final List<Episode> ordered;
+    if (eps.every((e) => e.number != null)) {
+      final idx = [for (var i = 0; i < eps.length; i++) i]
+        ..sort((a, b) {
+          final c = eps[a].number!.compareTo(eps[b].number!);
+          return c != 0 ? c : b.compareTo(a);
+        });
+      ordered = [for (final i in idx) eps[i]];
+    } else {
+      ordered = eps.reversed.toList();
+    }
+    final read = sl<ReadStore>();
+    final start = ordered.indexWhere(
+      (e) => !read.finished(item.sourceId, item.id, e.id),
+    );
+    if (start < 0) {
+      showGlobalSnack('Alles gelesen');
+      return;
+    }
+    final chapters = ordered;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => item.type == ProviderType.novel
+          ? NovelReaderScreen(
+              sourceId: item.sourceId,
+              showId: item.id,
+              showUrl: item.url,
+              showTitle: item.title,
+              cover: item.cover,
+              chapters: chapters,
+              startIndex: start,
+            )
+          : MangaReaderScreen(
+              sourceId: item.sourceId,
+              showId: item.id,
+              showUrl: item.url,
+              showTitle: item.title,
+              cover: item.cover,
+              chapters: chapters,
+              startIndex: start,
+            ),
+    );
+    await Navigator.of(context).push(route);
   }
 
   /// Search narrows every tab, not just the one on screen — the counts in the
@@ -1494,6 +2228,13 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         (e.item.englishTitle?.toLowerCase() ?? '').contains(q);
   }
 
+  /// Tab really shown (may differ from [_selectedTabId] when "Alle" is
+  /// hidden and nothing was picked yet).
+  String? _shownTabId;
+  LibraryTab? _shownView;
+  bool _tileOpen = false;
+  String get _shownTab => _shownTabId ?? _selectedTabId;
+
   /// The selection, in the same id space the tabs use.
   String get _selectedTabId {
     if (_categoryFilter != null) return 'cat:$_categoryFilter';
@@ -1504,6 +2245,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
   void _selectTab(String id) {
     setState(() {
+      _pickedTab = true;
       _statusFilter = null;
       _categoryFilter = null;
       _customListFilter = null;
@@ -1654,3 +2396,31 @@ String myListEmptyMessage(AppLocalizations l10n, ContentMode mode) =>
       ContentMode.manga => l10n.mangaYouAddAppearHere,
       ContentMode.novel => l10n.novelsYouAddAppearHere,
     };
+
+
+/// Mihon-style round "continue reading" button on a library cover.
+class _ContinueButton extends StatelessWidget {
+  const _ContinueButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.6),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.5),
+          ),
+          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+  }
+}

@@ -82,6 +82,7 @@ Future<void> launchTvPlayback({
   required int startIndex,
   required ResumeStore resume,
   required Future<List<VideoSource>> Function(String episodeUrl) resolveSources,
+  Future<List<VideoSource>> Function(String episodeUrl)? pollSources,
   String? showUrl,
   String? showTitle,
   String? cover,
@@ -187,7 +188,7 @@ Future<void> launchTvPlayback({
                 : null))
       : null;
   VoidCallback? dismissLoading;
-  if (!skipOverlay && kind != TvPlayerKind.exoView && context.mounted) {
+  if (!skipOverlay && kind == TvPlayerKind.avPlayerSystem && context.mounted) {
     dismissLoading = showTvPlaybackLoadingOverlay(
       context,
       child: PlaybackLoadingTitle(
@@ -249,13 +250,13 @@ Future<void> launchTvPlayback({
         startIndex: startIndex,
         resume: resume,
         resolveSources: trackedResolve,
+        pollSources: pollSources,
         showUrl: showUrl,
         showTitle: showTitle,
         cover: cover,
         coverHeaders: coverHeaders,
         loadingArtwork: loadingArtwork ?? listItem?.banner,
         loadingLogo: startupLogo,
-        onOpeningPlayer: dismissLoading,
         category: category,
         availableCategories: availableCategories,
         malId: malId,
@@ -287,6 +288,13 @@ Future<void> launchTvPlayback({
       if (errorCode != null) {
         dismissLoading?.call();
         final isZm = (showUrl != null && ZmodeIds.isZ(showUrl));
+        // Replay the episode that failed — the viewer may have moved on from
+        // the one this session opened on.
+        final reported = TvNativePlayer.lastPlaybackErrorIndex;
+        final failedIndex =
+            reported != null && reported >= 0 && reported < episodes.length
+            ? reported
+            : startIndex;
         // The dead source has just been excluded for this episode by
         // TvNativePlayer._handlePlaybackError, so a re-resolve lands on a
         // different one. Walk on silently, the way the phone player does,
@@ -302,9 +310,10 @@ Future<void> launchTvPlayback({
             context: context,
             sourceId: sourceId,
             episodes: episodes,
-            startIndex: startIndex,
+            startIndex: failedIndex,
             resume: resume,
             resolveSources: resolveSources,
+            pollSources: pollSources,
             showUrl: showUrl,
             showTitle: showTitle,
             cover: cover,
@@ -341,9 +350,10 @@ Future<void> launchTvPlayback({
               context: context,
               sourceId: sourceId,
               episodes: episodes,
-              startIndex: startIndex,
+              startIndex: failedIndex,
               resume: resume,
               resolveSources: resolveSources,
+              pollSources: pollSources,
               showUrl: showUrl,
               showTitle: showTitle,
               cover: cover,
@@ -359,6 +369,10 @@ Future<void> launchTvPlayback({
               imdbId: imdbId,
               listItem: listItem,
               skipOverlay: true,
+              // Still the same play: a fresh hop count would run
+              // invalidateWinner and forget the dead sources just excluded,
+              // so Try Next Source / Select Source got the same one back.
+              sourceHop: sourceHop + 1,
             ),
           );
         }
@@ -374,6 +388,7 @@ Future<void> launchTvPlayback({
           startIndex: startIndex,
           resume: resume,
           resolveSources: trackedResolve,
+          pollSources: pollSources,
           showUrl: showUrl,
           showTitle: showTitle,
           cover: cover,

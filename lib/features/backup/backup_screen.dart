@@ -3,11 +3,15 @@ import 'dart:io';
 import '../../core/stremio/stremio_backup_cipher.dart';
 import 'stremio_backup_password_dialog.dart';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/backup/backup_cloud.dart';
+import '../../core/backup/mihon_backup_export.dart';
+import '../../core/backup/mihon_backup_import.dart';
 import '../../core/backup/backup_file.dart';
 import '../../core/backup/backup_payload.dart';
 import '../../core/backup/backup_service.dart';
@@ -184,6 +188,216 @@ class _BackupScreenState extends State<BackupScreen> {
     if (mounted) _showResultAfterBusy(report);
   }
 
+  /// Takes over a Mihon / Komikku / Tachiyomi library (.tachibk): titles
+  /// whose extension is installed here, their categories and read chapters.
+  Future<void> _exportMihonBackup() async {
+    setState(() => _busy = true);
+    try {
+      final r = await MihonBackupExport.run();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Export fertig'),
+          content: Text(
+            '${r.manga} Mangas, ${r.anime} Animes und ${r.categories} '
+            'Kategorien exportiert.\n\n'
+            '${r.path != null ? 'Gespeichert unter Downloads/Zangetsu.' : 'Konnte nicht in Downloads gespeichert werden.'}'
+            '${r.skipped > 0 ? '\n\n${r.skipped} Titel aus anderen Quellen (z. B. AniList-Katalog, CloudStream) kann das Mihon-Format nicht enthalten und wurden übersprungen.' : ''}'
+            '\n\nIn AnymeX: im passenden Profil Einstellungen → Sicherung → Wiederherstellen und die Datei wählen.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export fehlgeschlagen: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importMihonBackup() async {
+    if (context.read<AuthCubit>().state.user?.id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bitte zuerst anmelden – „Meine Liste“ braucht ein Konto.'),
+        ),
+      );
+      return;
+    }
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    setState(() => _busy = true);
+    MihonImportPreview? preview;
+    try {
+      final bytes = picked.path != null
+          ? await File(picked.path!).readAsBytes()
+          : await picked.readAsBytes();
+      final backup = await compute(MihonBackupImport.parse, bytes);
+      preview = MihonBackupImport.preview(backup);
+    } catch (e) {
+      debugPrint('[mihon-import] parse failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    if (preview == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Das ist keine Mihon/Komikku-Sicherung (.tachibk).',
+          ),
+        ),
+      );
+      return;
+    }
+    final p = preview;
+    final missing = p.missingSources.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    // Category choice: lets one backup be split across profiles.
+    final catEntries = p.backup.categories.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final selected = <int>{for (final c in catEntries) c.key};
+    var withUncategorized = true;
+    int countFor(Set<int> sel, bool uncategorized) => p.importable
+        .where(
+          (m) => m.categoryOrders.isEmpty
+              ? uncategorized
+              : m.categoryOrders.any(sel.contains),
+        )
+        .length;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) {
+          final count = countFor(selected, withUncategorized);
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            title: const Text('Mihon/Komikku-Sicherung'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${p.importable.length} von ${p.backup.manga.length} Titeln '
+                    'können übernommen werden · ${p.readChapters} gelesene Kapitel.',
+                  ),
+                  if (catEntries.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Welche Kategorien sollen in dieses Profil?',
+                      style: AppText.caption,
+                    ),
+                    for (final c in catEntries)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: selected.contains(c.key),
+                        title: Text(c.value.trim()),
+                        onChanged: (v) => setDialog(() {
+                          v == true ? selected.add(c.key) : selected.remove(c.key);
+                        }),
+                      ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: withUncategorized,
+                      title: const Text('Ohne Kategorie'),
+                      onChanged: (v) =>
+                          setDialog(() => withUncategorized = v ?? false),
+                    ),
+                  ],
+                  if (missing.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Diese Erweiterungen fehlen in Zangetsu – installiere sie '
+                      'zuerst und importiere dann nochmal:',
+                      style: AppText.caption,
+                    ),
+                    const SizedBox(height: 4),
+                    for (final m in missing.take(15))
+                      Text('• ${m.key} (${m.value})', style: AppText.caption),
+                    if (missing.length > 15)
+                      Text(
+                        '• … und ${missing.length - 15} weitere',
+                        style: AppText.caption,
+                      ),
+                  ],
+                  const SizedBox(height: 12),
+                  Text(
+                    'Titel, die schon in deiner Liste sind, werden nicht doppelt '
+                    'angelegt. Du kannst den Import jederzeit wiederholen – z. B. '
+                    'in einem anderen Profil mit anderen Kategorien.',
+                    style: AppText.caption,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Abbrechen'),
+              ),
+              TextButton(
+                onPressed: count == 0 ? null : () => Navigator.pop(context, true),
+                child: Text('$count Titel importieren'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (go != true || !mounted) return;
+    setState(() => _busy = true);
+    MihonImportResult? result;
+    try {
+      result = await MihonBackupImport.apply(
+        p,
+        categories: catEntries.isEmpty ? null : selected,
+        includeUncategorized: withUncategorized,
+      );
+    } catch (e) {
+      debugPrint('[mihon-import] apply failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(result == null ? 'Import abgebrochen' : 'Import fertig'),
+        content: Text(
+          result == null
+              ? 'Beim Übernehmen ist ein Fehler passiert. Was schon '
+                    'übernommen wurde, bleibt erhalten – versuch es nochmal.'
+              : '${result.added} Titel neu in deiner Liste'
+                    '${result.alreadyThere > 0 ? ', ${result.alreadyThere} waren schon da' : ''}.\n'
+                    '${result.categoriesCreated} Kategorien angelegt · '
+                    '${result.chaptersMarkedRead} Kapitel als gelesen markiert.\n\n'
+                    'Zieh in der Bibliothek nach unten, um die Kapitellisten '
+                    'zu aktualisieren.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _restoreFromFile() async {
     // On TV, prefer the SAF document picker too — Android TV's DocumentsUI is
     // D-pad-navigable, so a backup transferred from another device (e.g. the
@@ -323,6 +537,7 @@ class _BackupScreenState extends State<BackupScreen> {
             BackupBundle.sources => context.l10n.sourcesAndRepos,
             BackupBundle.library => context.l10n.libraryBundle,
             BackupBundle.settings => context.l10n.appSettingsBundle,
+            BackupBundle.notifications => context.l10n.notificationsBundle,
           },
         )
         .join(', ');
@@ -434,6 +649,11 @@ class _BackupScreenState extends State<BackupScreen> {
                     context.l10n.appSettingsBundle,
                     context.l10n.playerSubtitlesQualityPreferences,
                   ),
+                  _bundleRow(
+                    BackupBundle.notifications,
+                    context.l10n.notificationsBundle,
+                    context.l10n.subscribedShowsAndNotifications,
+                  ),
                 ],
               ),
               const SettingsSectionLabel('Create a backup'),
@@ -468,6 +688,22 @@ class _BackupScreenState extends State<BackupScreen> {
                     title: context.l10n.restoreFromCloud,
                     subtitle: context.l10n.bringBackYourLatestCloudBackup,
                     onTap: _busy ? null : _restoreFromCloud,
+                  ),
+                  SettingsTile(
+                    icon: Icons.move_down_rounded,
+                    title: 'Aus Mihon / Komikku importieren',
+                    subtitle:
+                        'Bibliothek, Kategorien und gelesene Kapitel aus '
+                        'einer .tachibk-Sicherung übernehmen',
+                    onTap: _busy ? null : _importMihonBackup,
+                  ),
+                  SettingsTile(
+                    icon: Icons.ios_share_rounded,
+                    title: 'Für AnymeX / Mihon exportieren',
+                    subtitle:
+                        'Dieses Profil als .tachibk: Kategorien, Titel und '
+                        'gelesene Kapitel – in AnymeX unter Sicherung einlesen',
+                    onTap: _busy ? null : _exportMihonBackup,
                   ),
                 ],
               ),

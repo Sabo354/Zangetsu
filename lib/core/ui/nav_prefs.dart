@@ -15,6 +15,8 @@ enum DockTab {
   downloads('Downloads'),
   history('History'),
   sources('Sources'),
+  // Sabo: Mihon-style "Neues" (new chapters / episodes of the library).
+  updates('Neues'),
   search('Search'),
   profile('Profile');
 
@@ -55,7 +57,7 @@ class NavPrefs extends ChangeNotifier {
   /// the tabs as the dock's centre button and is not a [DockTab] — so the
   /// bar always renders one more icon than there are tabs.
   static const int minTabs = 3;
-  static const int maxTabs = 4;
+  static const int maxTabs = 6;
 
   /// What the dock shipped with, and what a corrupt or empty value falls back
   /// to. Search lives in the Home header and Schedule on the Home card row,
@@ -66,9 +68,14 @@ class NavPrefs extends ChangeNotifier {
   static const List<DockTab> defaultTabs = [
     DockTab.home,
     DockTab.myList,
+    DockTab.updates,
+    DockTab.history,
     DockTab.sources,
     DockTab.profile,
   ];
+
+  static const String _updatesAddedKey = 'saboUpdatesTabAdded';
+  static const String _historyAddedKey = 'saboHistoryTabAdded';
 
   /// Opens the box. Call once during app bootstrap before constructing.
   static Future<void> init() async {
@@ -92,6 +99,26 @@ class NavPrefs extends ChangeNotifier {
     for (final name in raw) {
       final tab = DockTab.values.where((t) => t.name == name).firstOrNull;
       if (tab != null && !out.contains(tab)) out.add(tab);
+    }
+    // Sabo: put the new "Neues" tab into existing docks once (after My
+    // List); removing it afterwards in the settings sticks.
+    if (_box?.get(_updatesAddedKey) != true) {
+      _box?.put(_updatesAddedKey, true);
+      if (!out.contains(DockTab.updates)) {
+        final i = out.indexOf(DockTab.myList);
+        out.insert(i < 0 ? 0 : i + 1, DockTab.updates);
+        _box?.put(_tabsKey, [for (final t in _sanitize(out)) t.name]);
+      }
+    }
+    // Sabo: Mihon-style "Verlauf" next to "Neues", once. Removing it in
+    // the settings later sticks.
+    if (_box?.get(_historyAddedKey) != true) {
+      _box?.put(_historyAddedKey, true);
+      if (!out.contains(DockTab.history) && out.length < maxTabs) {
+        final i = out.indexOf(DockTab.updates);
+        out.insert(i < 0 ? out.length - 1 : i + 1, DockTab.history);
+        _box?.put(_tabsKey, [for (final t in _sanitize(out)) t.name]);
+      }
     }
     return _sanitize(out);
   }

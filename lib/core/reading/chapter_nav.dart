@@ -72,3 +72,27 @@ String chapterCountLabel(List<Episode> chapters) {
       ? '${highest.toInt()}'
       : '$highest';
 }
+
+/// Sabo: chapters oldest → newest, as the readers step through them.
+/// Sources usually list newest first (and some mix orders), so a fetched
+/// list must be put in reading order before handing it to a reader. Sorts
+/// by number when every chapter has one (stable on ties), else reverses
+/// when the list is clearly newest-first.
+List<Episode> chaptersInReadingOrder(List<Episode> eps) {
+  if (eps.length < 2) return eps;
+  if (eps.every((e) => e.number != null)) {
+    final idx = [for (var i = 0; i < eps.length; i++) i]
+      ..sort((a, b) {
+        final c = eps[a].number!.compareTo(eps[b].number!);
+        // Same number (several groups): keep the source's own order.
+        return c != 0 ? c : a.compareTo(b);
+      });
+    return [for (final i in idx) eps[i]];
+  }
+  final first = eps.first.number, last = eps.last.number;
+  if (first != null && last != null && first > last) {
+    return eps.reversed.toList();
+  }
+  if (first == null || last == null) return eps.reversed.toList();
+  return eps;
+}
