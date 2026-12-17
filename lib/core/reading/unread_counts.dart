@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
 import '../../features/home/cubit/my_list_cubit.dart';
@@ -277,6 +278,37 @@ class UnreadCounts extends ChangeNotifier {
   static const Duration _updateTimeout = Duration(seconds: 30);
   static const Duration _retryDelay = Duration(seconds: 2);
 
+  // Android: a foreground service ("Bibliothek wird aktualisiert") keeps the
+  // app alive while an update runs, like Mihon, so it goes on when the app is
+  // left or swiped away. Its "Abbrechen" button calls [cancelUpdate].
+  static const MethodChannel _native = MethodChannel('zangetsu/library_update');
+  bool _nativeHooked = false;
+  bool _cancelRequested = false;
+
+  /// Stops a running manual update after the titles already in progress.
+  void cancelUpdate() {
+    if (isUpdating) _cancelRequested = true;
+  }
+
+  bool get _useService =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _nativeCall(String method, [Map<String, Object?>? args]) async {
+    if (!_useService) return;
+    if (!_nativeHooked) {
+      _nativeHooked = true;
+      _native.setMethodCallHandler((call) async {
+        if (call.method == 'cancel') cancelUpdate();
+        return null;
+      });
+    }
+    try {
+      await _native.invokeMethod<Object?>(method, args);
+    } catch (_) {
+      // Older build without the service / TV: update just runs in the app.
+    }
+  }
+
   /// Manual library update (pull-to-refresh / menu button), like Mihon's
   /// "Update library": re-reads every given title's chapter / episode list
   /// right now. Up to [_updateParallel] at once, at most [_perSource] per
@@ -299,8 +331,29 @@ class UnreadCounts extends ChangeNotifier {
       return (titles: 0, newItems: 0, failed: 0);
     }
     updateProgress.value = 0;
+    _cancelRequested = false;
     var done = 0, newItems = 0;
     final errors = <String, UpdateFailure>{};
+    if (_useService) {
+      // Without it Android 13+ hides the progress notification (the update
+      // still keeps running in the background).
+      unawaited(Permission.notification.isDenied.then((denied) async {
+        if (denied) await Permission.notification.request();
+      }).catchError((_) {}));
+    }
+    unawaited(_nativeCall('start', {'total': todo.length}));
+    // Notification updates at most ~3x a second (Android drops faster ones).
+    var lastNotify = 0;
+    void notifyNative(String title) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - lastNotify < 300 && done < todo.length) return;
+      lastNotify = now;
+      unawaited(_nativeCall('progress', {
+        'done': done,
+        'total': todo.length,
+        'title': title,
+      }));
+    }
 
     // Round-robin over the sources, so a big source doesn't hold back the
     // others and every source runs from the start.
@@ -335,6 +388,7 @@ class UnreadCounts extends ChangeNotifier {
         if (countDone) {
           done++;
           updateProgress.value = done / todo.length * 0.95;
+          notifyNative(item.title);
         }
       }
     }
@@ -344,6 +398,8 @@ class UnreadCounts extends ChangeNotifier {
       final waiting = List<MediaItem>.of(list);
       final active = <Future<void>>{};
       while (waiting.isNotEmpty || active.isNotEmpty) {
+        // Cancelled: start nothing new, let the running ones finish.
+        if (_cancelRequested) waiting.clear();
         // Start whatever fits: global cap + per-source cap.
         var i = 0;
         while (active.length < _updateParallel && i < waiting.length) {
@@ -370,12 +426,19 @@ class UnreadCounts extends ChangeNotifier {
     try {
       await runAll(queue, first: true);
       // Second chance for what failed (hiccups, short rate limits).
-      if (errors.isNotEmpty) {
+      if (errors.isNotEmpty && !_cancelRequested) {
         final again = [for (final f in errors.values) f.item];
         await Future<void>.delayed(_retryDelay);
         await runAll(again, first: false);
       }
     } finally {
+      unawaited(_nativeCall('finish', {
+        'titles': todo.length,
+        'newItems': newItems,
+        'failed': errors.length,
+        'canceled': _cancelRequested,
+      }));
+      _cancelRequested = false;
       updateProgress.value = null;
       lastFailures.value = List.unmodifiable(
         errors.values.toList()

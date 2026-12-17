@@ -2674,7 +2674,6 @@ packages:
       url: "https://github.com/Spyou/Zangetsu-Source-Bridge.git"
     source: git
     version: "0.1.0"
-
 sdks:
   dart: ">=3.12.2 <4.0.0"
   flutter: ">=3.44.0"

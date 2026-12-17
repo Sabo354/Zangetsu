@@ -747,6 +747,24 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // Native phone-player channel; the object owns everything else.
         PhonePlayerBridge.register(flutterEngine, this)
 
+        // Library update: Dart keeps a foreground service up while it refreshes
+        // the library, so leaving / swiping away the app doesn't stop it.
+        LibraryUpdateService.channel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "zangetsu/library_update",
+        ).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                val args = call.arguments as? Map<*, *>
+                if (call.method == "start") {
+                    result.success(LibraryUpdateService.handle(this, "start", args))
+                } else if (LibraryUpdateService.handle(this, call.method, args)) {
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+
         // Notifications channel: deliver the "new episode" notification a CS
         // worker posted (its launch intent carries notif_payload) to Dart so it
         // can open that show's Detail. getInitialNotification covers cold/back
@@ -2177,9 +2195,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         pip.unregister()
         releaseRetriever()
         executor.shutdown()
-        csExecutor.shutdown()
-        csReadPool.shutdown()
-        csPlayPool.shutdown()
+        // A library update may still be fetching CloudStream lists through
+        // these pools after the app was swiped away: close them once it ends.
+        val cs = csExecutor; val csRead = csReadPool; val csPlay = csPlayPool
+        LibraryUpdateService.runWhenIdle {
+            cs.shutdown()
+            csRead.shutdown()
+            csPlay.shutdown()
+        }
         castManager?.release()
         tvBridge = null
         PhonePlayerBridge.dispose()
