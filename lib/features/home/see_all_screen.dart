@@ -15,6 +15,7 @@ import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../../l10n/l10n.dart';
 import '../search/meta_filter_sheet.dart';
+import '../search/multi_pick.dart';
 import 'see_all_screen_tv.dart';
 
 /// Full-grid view of a single home row ("See All"). Reuses the home's tap /
@@ -38,7 +39,12 @@ class SeeAllScreen extends StatefulWidget {
     this.filterKind,
     this.initialFilters = const MetaFilters(),
     this.surface = CustomPosterSurface.home,
+    this.multiPick = false,
   });
+
+  /// Sabo: long-press picks titles (Mihon-style) to add several to the
+  /// library at once, instead of opening [onLongPress].
+  final bool multiPick;
 
   final String title;
   final List<MediaItem> items;
@@ -77,7 +83,11 @@ class SeeAllScreen extends StatefulWidget {
   State<SeeAllScreen> createState() => _SeeAllScreenState();
 }
 
-class _SeeAllScreenState extends State<SeeAllScreen> {
+class _SeeAllScreenState extends State<SeeAllScreen>
+    with MultiPickState<SeeAllScreen> {
+  @override
+  List<MediaItem> get pickable => _items;
+
   static const _lazyBatch = 24;
 
   late final List<MediaItem> _items = [
@@ -287,144 +297,166 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         widget.lazyFixedList;
     // A trailing spinner cell spanning the full row while a page is loading.
     final showSpinner = paginating && _loading;
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: floatingGlassPageAppBar(
-        AppBar(
-          backgroundColor: AppColors.bg,
-          title: _searching
-              ? TextField(
-                  key: const ValueKey('see-all-search-field'),
-                  controller: _queryController,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  style: AppText.body.copyWith(color: AppColors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: context.l10n.search2,
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                  onSubmitted: _runQuery,
-                )
-              : Text(widget.title, style: AppText.headline),
-          actions: widget.onSearch == null
-              ? null
-              : [
-                  IconButton(
-                    key: const ValueKey('see-all-search'),
-                    tooltip: context.l10n.search2,
-                    onPressed: _toggleSearch,
-                    icon: Icon(
-                      _searching ? Icons.close_rounded : Icons.search_rounded,
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('see-all-filter'),
-                    tooltip: context.l10n.filters,
-                    onPressed: _openFilters,
-                    icon: Icon(
-                      Icons.filter_list_rounded,
-                      color: _filters.isEmpty ? null : AppColors.accent,
-                    ),
-                  ),
-                ],
-        ),
-      ),
-      body: widget.onSearch != null && _items.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_loading)
-                    const CircularProgressIndicator()
-                  else
-                    Text(context.l10n.noResults),
-                  if (_showNextPage && !_loading) ...[
-                    const SizedBox(height: 12),
-                    TextButton.icon(
-                      key: const ValueKey('see-all-next-page'),
-                      onPressed: _loadMore,
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: Text(context.l10n.next),
-                    ),
+    return PopScope(
+      canPop: !picking,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && picking) clearPicks();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: picking
+            ? pickBar(
+                onInfo: widget.onLongPress == null
+                    ? null
+                    : () => widget.onLongPress!(picked.values.first),
+              )
+            : floatingGlassPageAppBar(
+                AppBar(
+                  backgroundColor: AppColors.bg,
+                  title: _searching
+                      ? TextField(
+                          key: const ValueKey('see-all-search-field'),
+                          controller: _queryController,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          style: AppText.body.copyWith(
+                            color: AppColors.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: context.l10n.search2,
+                            border: InputBorder.none,
+                            isDense: true,
+                          ),
+                          onSubmitted: _runQuery,
+                        )
+                      : Text(widget.title, style: AppText.headline),
+                  actions: widget.onSearch == null
+                      ? null
+                      : [
+                          IconButton(
+                            key: const ValueKey('see-all-search'),
+                            tooltip: context.l10n.search2,
+                            onPressed: _toggleSearch,
+                            icon: Icon(
+                              _searching
+                                  ? Icons.close_rounded
+                                  : Icons.search_rounded,
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('see-all-filter'),
+                            tooltip: context.l10n.filters,
+                            onPressed: _openFilters,
+                            icon: Icon(
+                              Icons.filter_list_rounded,
+                              color: _filters.isEmpty ? null : AppColors.accent,
+                            ),
+                          ),
+                        ],
+                ),
+              ),
+        body: widget.onSearch != null && _items.isEmpty
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_loading)
+                      const CircularProgressIndicator()
+                    else
+                      Text(context.l10n.noResults),
+                    if (_showNextPage && !_loading) ...[
+                      const SizedBox(height: 12),
+                      TextButton.icon(
+                        key: const ValueKey('see-all-next-page'),
+                        onPressed: _loadMore,
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                        label: Text(context.l10n.next),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            )
-          : GridView.builder(
-              controller: paginating ? _controller : null,
-              padding: const EdgeInsets.all(16),
-              cacheExtent: 800,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: posterGridColumns(context),
-                childAspectRatio: gridHeight > 0
-                    ? cellW / gridHeight
-                    : posterGridAspect(context),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 16,
-              ),
-              itemCount: _items.length,
-              itemBuilder: (context, i) {
-                final item = _items[i];
-                return RevealItem(
-                  index: i,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      height: heights[i],
-                      child: PosterCard(
-                        title: item.title,
-                        logoItem: item,
-                        surface: widget.surface,
-                        imageUrl: item.cover,
-                        wideImageUrl: item.banner,
-                        genres: item.genres,
-                        isAdult: item.isAdult,
-                        headers: item.coverHeaders,
-                        tags: widget.tagsFor?.call(item) ?? const [],
-                        qualityBadge: item.quality,
-                        scoreBadge: item.score,
-                        dubBadge: item.dubBadge,
-                        cellWidth: cellW,
-                        wideOverride: aspects[i] == null
-                            ? null
-                            : aspects[i]! > 1,
-                        onTap: () => widget.onTap(item),
-                        onLongPress: widget.onLongPress == null
-                            ? null
-                            : () => widget.onLongPress!(item),
+                ),
+              )
+            : GridView.builder(
+                controller: paginating ? _controller : null,
+                padding: const EdgeInsets.all(16),
+                cacheExtent: 800,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: posterGridColumns(context),
+                  childAspectRatio: gridHeight > 0
+                      ? cellW / gridHeight
+                      : posterGridAspect(context),
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 16,
+                ),
+                itemCount: _items.length,
+                itemBuilder: (context, i) {
+                  final item = _items[i];
+                  return RevealItem(
+                    index: i,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        height: heights[i],
+                        child: pickedOverlay(
+                          PosterCard(
+                            title: item.title,
+                            logoItem: item,
+                            surface: widget.surface,
+                            imageUrl: item.cover,
+                            wideImageUrl: item.banner,
+                            genres: item.genres,
+                            isAdult: item.isAdult,
+                            headers: item.coverHeaders,
+                            tags: widget.tagsFor?.call(item) ?? const [],
+                            qualityBadge: item.quality,
+                            scoreBadge: item.score,
+                            dubBadge: item.dubBadge,
+                            cellWidth: cellW,
+                            wideOverride: aspects[i] == null
+                                ? null
+                                : aspects[i]! > 1,
+                            onTap: () =>
+                                picking ? togglePick(item) : widget.onTap(item),
+                            onLongPress: widget.multiPick
+                                ? () => togglePick(item)
+                                : widget.onLongPress == null
+                                ? null
+                                : () => widget.onLongPress!(item),
+                          ),
+                          isPicked(item),
+                        ),
                       ),
                     ),
+                  );
+                },
+              ),
+        // Bottom loading indicator while the next page is in flight. Only rendered
+        // in the paginating configuration, so non-paginating callers are unchanged.
+        bottomNavigationBar: showSpinner && _items.isNotEmpty
+            ? const SizedBox(
+                height: 48,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                );
-              },
-            ),
-      // Bottom loading indicator while the next page is in flight. Only rendered
-      // in the paginating configuration, so non-paginating callers are unchanged.
-      bottomNavigationBar: showSpinner && _items.isNotEmpty
-          ? const SizedBox(
-              height: 48,
-              child: Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-              ),
-            )
-          : _showNextPage && _items.isNotEmpty
-          ? SizedBox(
-              height: 56,
-              child: Center(
-                child: TextButton.icon(
-                  key: const ValueKey('see-all-next-page'),
-                  onPressed: _loadMore,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: Text(context.l10n.next),
+              )
+            : _showNextPage && _items.isNotEmpty
+            ? SizedBox(
+                height: 56,
+                child: Center(
+                  child: TextButton.icon(
+                    key: const ValueKey('see-all-next-page'),
+                    onPressed: _loadMore,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: Text(context.l10n.next),
+                  ),
                 ),
-              ),
-            )
-          : null,
+              )
+            : null,
+      ),
     );
   }
 }

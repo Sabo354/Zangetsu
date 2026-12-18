@@ -68,6 +68,7 @@ import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
 import '../search/bloc/search_state.dart';
 import '../search/search_target.dart';
+import '../search/multi_pick.dart';
 
 /// Dedicated search screen pushed from the Home header search icon.
 /// What a freshly opened Search starts filtered by.
@@ -370,7 +371,19 @@ IconData _outcomeIcon(SourceOutcome outcome) => switch (outcome) {
 };
 
 class _SearchViewState extends State<_SearchView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, MultiPickState<_SearchView> {
+  // Sabo: Mihon-style multi-select of search results.
+  @override
+  List<MediaItem> get pickable =>
+      context.read<SearchBloc>().state.visibleResults;
+
+  void _pickAdd() {
+    if (!requireLogin(context, action: 'add to My List')) return;
+    addPicks().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   bool get _stremioSearch => widget.fixedSourceId == 'stremio';
   StremioDiscoverSelection? _stremioDiscover;
   bool get _metadataStyle =>
@@ -585,6 +598,7 @@ class _SearchViewState extends State<_SearchView>
           tagsFor: _tagsFor,
           onTap: _openDetail,
           onLongPress: _showInfo,
+          multiPick: true,
           // Search results are a fixed, already-fetched set — no pagination.
           onLoadMore: null,
         ),
@@ -896,88 +910,100 @@ class _SearchViewState extends State<_SearchView>
     // (each fires on every search state emission during a live fan-out).
     final modeSources = _modeSources;
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      // bottom: false — the shell's floating dock overlays the content
-      // (extendBody); a full SafeArea would clip results at the dock's edge.
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _searchBar(),
-            SizedBox(height: _stremioSearch ? 6 : 12),
-            // Source line — what's being searched, one line of text, tap to
-            // open the source picker. Shown idle too, so scope is always known.
-            // Library scope queries the metadata catalogue, not a source, so
-            // this (and the picker it opens) is Sources-only.
-            if (widget.scope == SearchScope.sources && !_stremioSearch)
-              _sourceLine(),
-            // Control row — ecosystem tabs (or a result count once scoped to a
-            // single source) on the left, sort + filter actions on the right.
-            _controlRow(modeSources),
-            // What the catalogue is currently narrowed to, spelled out.
-            // Arriving here from a genre or tag chip, the results are already
-            // filtered before you have typed anything — without this the
-            // screen just looks like a browse that picked those titles.
-            if (widget.scope == SearchScope.library) _activeFilterChips(),
-            // Per-source result pills — direct jump to one source's results.
-            // Only meaningful once the scope is Sources.
-            if (widget.scope == SearchScope.sources)
-              BlocBuilder<SearchBloc, SearchState>(
-                buildWhen: (previous, current) =>
-                    previous.query != current.query,
-                builder: (context, state) =>
-                    _stremioSearch &&
-                        _stremioDiscover != null &&
-                        state.query.trim().isEmpty
-                    ? const SizedBox.shrink()
-                    : _sourcePillsRow(),
+    return PopScope(
+      canPop: !picking,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && picking) clearPicks();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        // bottom: false — the shell's floating dock overlays the content
+        // (extendBody); a full SafeArea would clip results at the dock's edge.
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (picking)
+                pickBar(
+                  onInfo: () => _showInfo(picked.values.first),
+                  onAdd: _pickAdd,
+                )
+              else
+                _searchBar(),
+              SizedBox(height: _stremioSearch ? 6 : 12),
+              // Source line — what's being searched, one line of text, tap to
+              // open the source picker. Shown idle too, so scope is always known.
+              // Library scope queries the metadata catalogue, not a source, so
+              // this (and the picker it opens) is Sources-only.
+              if (widget.scope == SearchScope.sources && !_stremioSearch)
+                _sourceLine(),
+              // Control row — ecosystem tabs (or a result count once scoped to a
+              // single source) on the left, sort + filter actions on the right.
+              _controlRow(modeSources),
+              // What the catalogue is currently narrowed to, spelled out.
+              // Arriving here from a genre or tag chip, the results are already
+              // filtered before you have typed anything — without this the
+              // screen just looks like a browse that picked those titles.
+              if (widget.scope == SearchScope.library) _activeFilterChips(),
+              // Per-source result pills — direct jump to one source's results.
+              // Only meaningful once the scope is Sources.
+              if (widget.scope == SearchScope.sources)
+                BlocBuilder<SearchBloc, SearchState>(
+                  buildWhen: (previous, current) =>
+                      previous.query != current.query,
+                  builder: (context, state) =>
+                      _stremioSearch &&
+                          _stremioDiscover != null &&
+                          state.query.trim().isEmpty
+                      ? const SizedBox.shrink()
+                      : _sourcePillsRow(),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.hairline,
+                ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Divider(
-                height: 1,
-                thickness: 1,
-                color: AppColors.hairline,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: BlocBuilder<SearchBloc, SearchState>(
-                builder: (context, state) {
-                  // While typing (before a search runs), show the live
-                  // suggestion list instead of the idle/results body.
-                  if (state.status != SearchStatus.success &&
-                      state.suggestions.isNotEmpty) {
-                    return _suggestionList(state.suggestions);
-                  }
-                  switch (state.status) {
-                    case SearchStatus.idle:
-                      // A filters-only browse never leaves `idle` — the query
-                      // box is empty, so the bloc does not consider it a
-                      // search. Its own flag is what says results are coming.
-                      if (state.filteredBrowseLoading) {
+              const SizedBox(height: 6),
+              Expanded(
+                child: BlocBuilder<SearchBloc, SearchState>(
+                  builder: (context, state) {
+                    // While typing (before a search runs), show the live
+                    // suggestion list instead of the idle/results body.
+                    if (state.status != SearchStatus.success &&
+                        state.suggestions.isNotEmpty) {
+                      return _suggestionList(state.suggestions);
+                    }
+                    switch (state.status) {
+                      case SearchStatus.idle:
+                        // A filters-only browse never leaves `idle` — the query
+                        // box is empty, so the bloc does not consider it a
+                        // search. Its own flag is what says results are coming.
+                        if (state.filteredBrowseLoading) {
+                          return const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: SkeletonGrid(),
+                          );
+                        }
+                        return _idleView(state);
+                      case SearchStatus.loading:
                         return const Padding(
                           padding: EdgeInsets.all(20),
                           child: SkeletonGrid(),
                         );
-                      }
-                      return _idleView(state);
-                    case SearchStatus.loading:
-                      return const Padding(
-                        padding: EdgeInsets.all(20),
-                        child: SkeletonGrid(),
-                      );
-                    case SearchStatus.error:
-                      return _errorView(state);
-                    case SearchStatus.success:
-                      return _resultsBody(state, cellW, modeSources);
-                  }
-                },
+                      case SearchStatus.error:
+                        return _errorView(state);
+                      case SearchStatus.success:
+                        return _resultsBody(state, cellW, modeSources);
+                    }
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2429,25 +2455,29 @@ class _SearchViewState extends State<_SearchView>
                     child: RepaintBoundary(
                       child: RevealItem(
                         index: i,
-                        child: PosterCard(
-                          title: item.title,
-                          logoItem: item,
-                          surface: CustomPosterSurface.search,
-                          imageUrl: item.cover,
-                          wideImageUrl: item.banner,
-                          genres: item.genres,
-                          isAdult: item.isAdult,
-                          headers: item.coverHeaders,
-                          tags: _tagsFor(item),
-                          qualityBadge: item.quality,
-                          scoreBadge: item.score,
-                          dubBadge: item.dubBadge,
-                          cellWidth: widths[i],
-                          wideOverride: aspects[i] == null
-                              ? null
-                              : aspects[i]! > 1,
-                          onTap: () => _openDetail(item),
-                          onLongPress: () => _showInfo(item),
+                        child: pickedOverlay(
+                          PosterCard(
+                            title: item.title,
+                            logoItem: item,
+                            surface: CustomPosterSurface.search,
+                            imageUrl: item.cover,
+                            wideImageUrl: item.banner,
+                            genres: item.genres,
+                            isAdult: item.isAdult,
+                            headers: item.coverHeaders,
+                            tags: _tagsFor(item),
+                            qualityBadge: item.quality,
+                            scoreBadge: item.score,
+                            dubBadge: item.dubBadge,
+                            cellWidth: widths[i],
+                            wideOverride: aspects[i] == null
+                                ? null
+                                : aspects[i]! > 1,
+                            onTap: () =>
+                                picking ? togglePick(item) : _openDetail(item),
+                            onLongPress: () => togglePick(item),
+                          ),
+                          isPicked(item),
                         ),
                       ),
                     ),
@@ -2498,22 +2528,25 @@ class _SearchViewState extends State<_SearchView>
             final item = preview[i];
             return RevealItem(
               index: i,
-              child: PosterCard(
-                title: item.title,
-                logoItem: item,
-                surface: CustomPosterSurface.search,
-                imageUrl: item.cover,
-                wideImageUrl: item.banner,
-                genres: item.genres,
-                isAdult: item.isAdult,
-                headers: item.coverHeaders,
-                tags: _tagsFor(item),
-                qualityBadge: item.quality,
-                scoreBadge: item.score,
-                dubBadge: item.dubBadge,
-                cellWidth: cellW,
-                onTap: () => _openDetail(item),
-                onLongPress: () => _showInfo(item),
+              child: pickedOverlay(
+                PosterCard(
+                  title: item.title,
+                  logoItem: item,
+                  surface: CustomPosterSurface.search,
+                  imageUrl: item.cover,
+                  wideImageUrl: item.banner,
+                  genres: item.genres,
+                  isAdult: item.isAdult,
+                  headers: item.coverHeaders,
+                  tags: _tagsFor(item),
+                  qualityBadge: item.quality,
+                  scoreBadge: item.score,
+                  dubBadge: item.dubBadge,
+                  cellWidth: cellW,
+                  onTap: () => picking ? togglePick(item) : _openDetail(item),
+                  onLongPress: () => togglePick(item),
+                ),
+                isPicked(item),
               ),
             );
           },
@@ -2741,22 +2774,25 @@ class _SearchViewState extends State<_SearchView>
       itemCount: items.length,
       itemBuilder: (context, i) {
         final item = items[i];
-        return PosterCard(
-          title: item.title,
-          logoItem: item,
-          surface: CustomPosterSurface.search,
-          imageUrl: item.cover,
-          wideImageUrl: item.banner,
-          genres: item.genres,
-          isAdult: item.isAdult,
-          headers: item.coverHeaders,
-          tags: _tagsFor(item),
-          qualityBadge: item.quality,
-          scoreBadge: item.score,
-          dubBadge: item.dubBadge,
-          cellWidth: cellW,
-          onTap: () => _openDetail(item),
-          onLongPress: () => _showInfo(item),
+        return pickedOverlay(
+          PosterCard(
+            title: item.title,
+            logoItem: item,
+            surface: CustomPosterSurface.search,
+            imageUrl: item.cover,
+            wideImageUrl: item.banner,
+            genres: item.genres,
+            isAdult: item.isAdult,
+            headers: item.coverHeaders,
+            tags: _tagsFor(item),
+            qualityBadge: item.quality,
+            scoreBadge: item.score,
+            dubBadge: item.dubBadge,
+            cellWidth: cellW,
+            onTap: () => picking ? togglePick(item) : _openDetail(item),
+            onLongPress: () => togglePick(item),
+          ),
+          isPicked(item),
         );
       },
     );
