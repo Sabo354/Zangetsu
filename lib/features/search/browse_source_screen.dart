@@ -5,16 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
-import '../../core/ui/global_messenger.dart';
 import '../../core/di/injector.dart';
 import '../../core/mihon/mihon_extension_service.dart';
 import '../../core/mangayomi/mangayomi_cloudflare.dart';
 import '../../core/models/home_section.dart';
 import '../../core/models/media_item.dart';
-import '../../core/models/provider_info.dart';
-import '../../core/mode/content_mode.dart';
-import '../../core/playback/category_store.dart';
-import '../../core/playback/my_list.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/repository/source_actions.dart' as source_actions;
 import '../../core/provider/cf_solve_needed.dart';
@@ -44,6 +39,7 @@ import 'mangayomi_filter_sheet.dart';
 import 'dart:convert';
 import 'bloc/search_state.dart' show SearchEcosystem, ecosystemOf;
 import 'cubit/browse_source_cubit.dart';
+import 'multi_pick.dart';
 
 /// How long a tap waits on the catalogue before it just opens the source's own
 /// page. Short on purpose: this sits between a tap and a screen, and a title
@@ -120,7 +116,8 @@ class _BrowseSourceView extends StatefulWidget {
   State<_BrowseSourceView> createState() => _BrowseSourceViewState();
 }
 
-class _BrowseSourceViewState extends State<_BrowseSourceView> {
+class _BrowseSourceViewState extends State<_BrowseSourceView>
+    with MultiPickState<_BrowseSourceView> {
   // Search is view state, not screen state — whether the AppBar shows the
   // title or the field never needs to survive a rebuild of anything else.
   bool _searching = false;
@@ -135,95 +132,11 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
 
   // Sabo: Mihon-style selection — long-press titles, then add them all to
   // the library / categories at once.
-  final Map<String, MediaItem> _picked = {};
-  List<MediaItem> _visible = const [];
-  String _pk(MediaItem m) => '${m.sourceId}::${m.id}';
-
-  void _togglePick(MediaItem m) => setState(() {
-    if (_picked.remove(_pk(m)) == null) _picked[_pk(m)] = m;
-  });
-
-  Future<void> _addPickedToCategories() async {
-    final items = _picked.values.toList();
-    if (items.isEmpty) return;
-    final kind = switch (items.first.type) {
-      ProviderType.manga => ContentMode.manga.name,
-      ProviderType.novel => ContentMode.novel.name,
-      _ => ContentMode.anime.name,
-    };
-    final cats = sl<CategoryStore>()
-        .all()
-        .where((c) => c.kind == null || c.kind == kind)
-        .toList()
-      ..sort((a, b) => a.position.compareTo(b.position));
-    final chosen = <String>{};
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: Text(
-            '${items.length} Titel hinzufügen',
-            style: AppText.title,
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: cats.isEmpty
-                ? Text(
-                    'Du hast noch keine Kategorien. Die Titel kommen in '
-                    'deine Liste (ohne Kategorie).',
-                    style: AppText.body,
-                  )
-                : ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final c in cats)
-                        CheckboxListTile(
-                          value: chosen.contains(c.id),
-                          activeColor: AppColors.accent,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(c.name),
-                          onChanged: (v) => setLocal(() {
-                            if (v == true) {
-                              chosen.add(c.id);
-                            } else {
-                              chosen.remove(c.id);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Hinzufügen'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final added = await sl<MyListStore>().addAll(items);
-    if (chosen.isNotEmpty) {
-      await sl<CategoryStore>().addMembershipsBulk({
-        for (final m in items) m: chosen,
-      });
-    }
-    if (!mounted) return;
-    setState(_picked.clear);
-    final already = items.length - added;
-    showGlobalSnack(
-      already > 0
-          ? '$added neu in deiner Liste, $already waren schon drin'
-              '${chosen.isEmpty ? '' : ' – Kategorien gesetzt'}'
-          : '$added Titel zu deiner Liste hinzugefügt',
-    );
+  @override
+  List<MediaItem> get pickable {
+    final st = context.read<BrowseSourceCubit>().state;
+    if (st.isSearchActive) return st.searchResults ?? const [];
+    return [for (final s in st.sections) ...s.items];
   }
 
   late final _controller = TextEditingController();
@@ -354,6 +267,7 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
             title: section.title,
             items: section.items,
             onTap: (i) => _openDetail(context, i),
+            multiPick: true,
             onLoadMore: section.more == null
                 ? null
                 : (page) =>
@@ -565,155 +479,111 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _picked.isEmpty,
+      canPop: !picking,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _picked.isNotEmpty) setState(_picked.clear);
+        if (!didPop && picking) clearPicks();
       },
       child: Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: _picked.isNotEmpty
-          ? AppBar(
-              backgroundColor: AppColors.surface2,
-              leading: IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => setState(_picked.clear),
-              ),
-              title: Text(
-                '${_picked.length} ausgewählt',
-                style: AppText.headline,
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'Zu Kategorie hinzufügen',
-                  icon: const Icon(Icons.library_add_rounded),
-                  onPressed: _addPickedToCategories,
-                ),
-                PopupMenuButton<String>(
-                  color: AppColors.surface2,
-                  onSelected: (v) {
-                    switch (v) {
-                      case 'add':
-                        _addPickedToCategories();
-                      case 'all':
-                        setState(() {
-                          for (final m in _visible) {
-                            _picked[_pk(m)] = m;
-                          }
-                        });
-                      case 'invert':
-                        setState(() {
-                          final before = Map.of(_picked);
-                          _picked.clear();
-                          for (final m in _visible) {
-                            if (!before.containsKey(_pk(m))) _picked[_pk(m)] = m;
-                          }
-                        });
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'add',
-                      child: Text('Alle markierten in Kategorie einfügen'),
-                    ),
-                    PopupMenuItem(value: 'all', child: Text('Alle auswählen')),
-                    PopupMenuItem(
-                      value: 'invert',
-                      child: Text('Auswahl umkehren'),
-                    ),
-                  ],
-                ),
-              ],
-            )
-          : AppBar(
         backgroundColor: AppColors.bg,
-        title: _searching
-            ? TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: AppText.body.copyWith(color: AppColors.textPrimary),
-                cursorColor: AppColors.accent,
-                decoration: InputDecoration(
-                  hintText: context.l10n.search2,
-                  hintStyle: AppText.body,
-                  border: InputBorder.none,
-                ),
-                onSubmitted: (q) => context.read<BrowseSourceCubit>().search(q),
-              )
-            : Text(widget.title, style: AppText.headline),
-        actions: [
-          if (_canFilter && !_searching)
-            BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
-              buildWhen: (a, b) => a.filtersJson != b.filtersJson,
-              builder: (context, state) {
-                final on = state.filtersJson.isNotEmpty;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        on
-                            ? Icons.filter_list_rounded
-                            : Icons.filter_list_outlined,
-                        color: on ? AppColors.accent : null,
-                      ),
-                      tooltip: context.l10n.sourceFilters,
-                      onPressed: () => _openFilters(state.filtersJson),
+        appBar: picking
+            ? pickBar()
+            : AppBar(
+                backgroundColor: AppColors.bg,
+                title: _searching
+                    ? TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        style: AppText.body.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        cursorColor: AppColors.accent,
+                        decoration: InputDecoration(
+                          hintText: context.l10n.search2,
+                          hintStyle: AppText.body,
+                          border: InputBorder.none,
+                        ),
+                        onSubmitted: (q) =>
+                            context.read<BrowseSourceCubit>().search(q),
+                      )
+                    : Text(widget.title, style: AppText.headline),
+                actions: [
+                  if (_canFilter && !_searching)
+                    BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
+                      buildWhen: (a, b) => a.filtersJson != b.filtersJson,
+                      builder: (context, state) {
+                        final on = state.filtersJson.isNotEmpty;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: Icon(
+                                on
+                                    ? Icons.filter_list_rounded
+                                    : Icons.filter_list_outlined,
+                                color: on ? AppColors.accent : null,
+                              ),
+                              tooltip: context.l10n.sourceFilters,
+                              onPressed: () => _openFilters(state.filtersJson),
+                            ),
+                            // The sheet's Reset only restores default VALUES, and those
+                            // still serialise to a selection, so it can't be the way
+                            // back to the unfiltered catalogue. Without this there
+                            // isn't one.
+                            if (on)
+                              IconButton(
+                                icon: const Icon(Icons.filter_list_off_rounded),
+                                tooltip: context.l10n.clearFilters,
+                                onPressed: () => context
+                                    .read<BrowseSourceCubit>()
+                                    .applyFilters(''),
+                              ),
+                          ],
+                        );
+                      },
                     ),
-                    // The sheet's Reset only restores default VALUES, and those
-                    // still serialise to a selection, so it can't be the way
-                    // back to the unfiltered catalogue. Without this there
-                    // isn't one.
-                    if (on)
-                      IconButton(
-                        icon: const Icon(Icons.filter_list_off_rounded),
-                        tooltip: context.l10n.clearFilters,
-                        onPressed: () =>
-                            context.read<BrowseSourceCubit>().applyFilters(''),
-                      ),
-                  ],
-                );
-              },
+                  IconButton(
+                    icon: Icon(_searching ? Icons.close_rounded : Icons.search),
+                    tooltip: _searching
+                        ? context.l10n.clear
+                        : context.l10n.searchThisSource,
+                    onPressed: _searching
+                        ? () => _stopSearch(context)
+                        : _startSearch,
+                  ),
+                  _SourceOverflowMenu(
+                    hasSettings: _hasSettings,
+                    canSolveCloudflare: _canSolveCloudflare,
+                    canOpenInBrowser: _canOpenInBrowser,
+                    canSignIn: _canSignIn,
+                    canResetData: _canResetData,
+                    onSettings: () => source_actions.openSourceSettings(
+                      context,
+                      widget.sourceId,
+                      _displayName,
+                    ),
+                    onSolveCloudflare: _solveCloudflare,
+                    onOpenInBrowser: _openInBrowser,
+                    onSignIn: () =>
+                        source_actions.openSourceWebView(widget.sourceId),
+                    onEditDomain: _editDomain,
+                    onResetData: _confirmResetData,
+                  ),
+                ],
+              ),
+        body: Column(
+          children: [
+            SizedBox(
+              height: 2,
+              child: _linking
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : null,
             ),
-          IconButton(
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search),
-            tooltip: _searching
-                ? context.l10n.clear
-                : context.l10n.searchThisSource,
-            onPressed: _searching ? () => _stopSearch(context) : _startSearch,
-          ),
-          _SourceOverflowMenu(
-            hasSettings: _hasSettings,
-            canSolveCloudflare: _canSolveCloudflare,
-            canOpenInBrowser: _canOpenInBrowser,
-            canSignIn: _canSignIn,
-            canResetData: _canResetData,
-            onSettings: () => source_actions.openSourceSettings(
-              context,
-              widget.sourceId,
-              _displayName,
-            ),
-            onSolveCloudflare: _solveCloudflare,
-            onOpenInBrowser: _openInBrowser,
-            onSignIn: () => source_actions.openSourceWebView(widget.sourceId),
-            onEditDomain: _editDomain,
-            onResetData: _confirmResetData,
-          ),
-        ],
+            Expanded(child: _body(context)),
+          ],
+        ),
       ),
-      body: Column(
-        children: [
-          SizedBox(
-            height: 2,
-            child: _linking
-                ? const LinearProgressIndicator(minHeight: 2)
-                : null,
-          ),
-          Expanded(child: _body(context)),
-        ],
-      ),
-    ),
     );
   }
 
@@ -779,20 +649,26 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
                     itemHeight: posterRowHeight(context),
                     itemCount: items.length,
                     onSeeAll: () => _openSeeAll(context, section),
-                    itemBuilder: (c, j) => PosterCard(
-                      title: items[j].title,
-                      logoItem: items[j],
-                      surface: CustomPosterSurface.collections,
-                      imageUrl: items[j].cover,
-                      headers: items[j].coverHeaders,
-                      cellWidth: posterRowWidth(c),
-                      wideImageUrl: items[j].banner,
-                      genres: items[j].genres,
-                      isAdult: items[j].isAdult,
-                      qualityBadge: items[j].quality,
-                      scoreBadge: items[j].score,
-                      dubBadge: items[j].dubBadge,
-                      onTap: () => _openDetail(context, items[j]),
+                    itemBuilder: (c, j) => pickedOverlay(
+                      PosterCard(
+                        title: items[j].title,
+                        logoItem: items[j],
+                        surface: CustomPosterSurface.collections,
+                        imageUrl: items[j].cover,
+                        headers: items[j].coverHeaders,
+                        cellWidth: posterRowWidth(c),
+                        wideImageUrl: items[j].banner,
+                        genres: items[j].genres,
+                        isAdult: items[j].isAdult,
+                        qualityBadge: items[j].quality,
+                        scoreBadge: items[j].score,
+                        dubBadge: items[j].dubBadge,
+                        onTap: () => picking
+                            ? togglePick(items[j])
+                            : _openDetail(context, items[j]),
+                        onLongPress: () => togglePick(items[j]),
+                      ),
+                      isPicked(items[j]),
                     ),
                   );
                 },
@@ -876,8 +752,6 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
             );
           }
           final item = results[i];
-          _visible = results;
-          final picked = _picked.containsKey(_pk(item));
           final card = PosterCard(
             title: item.title,
             logoItem: item,
@@ -891,34 +765,11 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
             scoreBadge: item.score,
             dubBadge: item.dubBadge,
             cellWidth: posterGridCellWidth(context),
-            onTap: () => _picked.isNotEmpty
-                ? _togglePick(item)
-                : _openDetail(context, item),
-            onLongPress: () => _togglePick(item),
+            onTap: () =>
+                picking ? togglePick(item) : _openDetail(context, item),
+            onLongPress: () => togglePick(item),
           );
-          if (!picked) return card;
-          return Stack(
-            children: [
-              card,
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.accent, width: 2.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.check_circle_rounded,
-                      color: Colors.white,
-                      size: 34,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
+          return pickedOverlay(card, isPicked(item));
         },
       ),
     );
