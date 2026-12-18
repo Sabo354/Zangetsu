@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import 'remote_picker_sheet.dart';
 import 'remote_session.dart';
 
 /// Which section the TV settings sheet opens with.
@@ -36,7 +37,8 @@ class RemoteTvSettingsSheet extends StatefulWidget {
     RemoteTvSettingsFocus focus = RemoteTvSettingsFocus.subtitles,
   }) => showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppColors.surface,
+    // Same background as the remote's list sheets.
+    backgroundColor: RemotePickerSheet.background,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheet) => SafeArea(
@@ -194,21 +196,20 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          // Centred white heading, like the remote's list sheets.
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'TV player settings',
-                style: AppText.title.copyWith(fontSize: 17),
+                textAlign: TextAlign.center,
+                style: AppText.headline.copyWith(color: Colors.white),
               ),
               if (player == 'native' || player == 'mpv')
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
                     player == 'native' ? 'Android player' : 'mpv player',
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppText.caption.copyWith(color: Colors.white54),
                   ),
                 ),
             ],
@@ -314,8 +315,11 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
         ),
         Container(
           decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(16),
+            // A faint card: the sheet keeps the list sheets' dark
+            // background, with only the rows' edges marked.
+            color: const Color(0x08FFFFFF),
+            border: Border.all(color: const Color(0x12FFFFFF)),
+            borderRadius: BorderRadius.circular(20),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -326,7 +330,7 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
                   const Divider(
                     height: 1,
                     thickness: 0.5,
-                    color: AppColors.hairline,
+                    color: Color(0x12FFFFFF),
                   ),
                 children[i],
               ],
@@ -486,7 +490,8 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
         title: Text(title),
         subtitle: subtitle == null ? null : Text(subtitle),
         value: _values[key] == true,
-        activeThumbColor: AppColors.accent,
+        activeThumbColor: const Color(0xFF0B0B0F),
+        activeTrackColor: Colors.white,
         onChanged: (v) => _set(key, v),
       );
 
@@ -512,10 +517,13 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
               ChoiceChip(
                 label: Text(label),
                 selected: value == selected,
-                selectedColor: AppColors.accentSoft,
+                selectedColor: Colors.white,
+                backgroundColor: const Color(0x17FFFFFF),
+                side: const BorderSide(color: Color(0x12FFFFFF)),
+                shape: const StadiumBorder(),
                 labelStyle: AppText.caption.copyWith(
                   color: value == selected
-                      ? AppColors.accent
+                      ? const Color(0xFF0B0B0F)
                       : AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
@@ -560,7 +568,7 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: hex == current
-                              ? AppColors.accent
+                              ? Colors.white
                               : AppColors.hairline,
                           width: 2,
                         ),
@@ -595,6 +603,7 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
     final ms = (_values[key] as num?)?.round() ?? 0;
     final secs = (ms / 1000).toStringAsFixed(1);
     final shown = ms > 0 ? '+$secs s' : '$secs s';
+
     /// Sends the delay moved by [delta] milliseconds.
     void bump(int delta) => _set(key, (ms + delta).clamp(-60000, 60000));
     return Padding(
@@ -607,7 +616,11 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
               style: AppText.body.copyWith(color: AppColors.textPrimary),
             ),
           ),
-          _stepButton(Icons.remove_rounded, 'Decrease $title', () => bump(-100)),
+          _stepButton(
+            Icons.remove_rounded,
+            'Decrease $title',
+            () => bump(-100),
+          ),
           SizedBox(
             width: 72,
             child: Text(
@@ -637,7 +650,7 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
         icon: Icon(icon),
         tooltip: tooltip,
         style: IconButton.styleFrom(
-          backgroundColor: AppColors.hairline,
+          backgroundColor: const Color(0x17FFFFFF),
           foregroundColor: AppColors.textPrimary,
         ),
         onPressed: onTap,
@@ -715,13 +728,16 @@ class _SettingSliderState extends State<_SettingSlider> {
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: enabled ? AppColors.accentSoft : AppColors.hairline,
+                  // Glass value pill, like the list sheets' rows.
+                  color: enabled
+                      ? const Color(0x17FFFFFF)
+                      : AppColors.hairline,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   widget.format(value),
                   style: AppText.body.copyWith(
-                    color: enabled ? AppColors.accent : AppColors.textSecondary,
+                    color: enabled ? Colors.white : AppColors.textSecondary,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -731,10 +747,16 @@ class _SettingSliderState extends State<_SettingSlider> {
           ),
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              activeTrackColor: AppColors.accent,
-              thumbColor: AppColors.accent,
-              inactiveTrackColor: AppColors.hairline,
-              overlayColor: AppColors.accentSoft,
+              // White, like the selected rows of the list sheets.
+              activeTrackColor: Colors.white,
+              thumbColor: Colors.white,
+              inactiveTrackColor: const Color(0x26FFFFFF),
+              overlayColor: const Color(0x1FFFFFFF),
+              valueIndicatorColor: Colors.white,
+              valueIndicatorTextStyle: AppText.caption.copyWith(
+                color: const Color(0xFF0B0B0F),
+                fontWeight: FontWeight.w700,
+              ),
               trackHeight: 4,
             ),
             child: Slider(

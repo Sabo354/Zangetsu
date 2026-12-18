@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
+import 'package:watch_app/core/ui/performance_prefs.dart';
 
 /// Subtitle font families bundled in the app (registered in pubspec's
 /// `flutter: fonts:`). Used by the player's Subtitle-style font picker; the
@@ -1069,8 +1070,27 @@ class PlaybackPrefs {
   /// The mpv-style ambient glow behind the portrait player (both mpv and the
   /// native player sample the frame and tint the backdrop). On by default.
   bool get ambientPlayer =>
-      _box.get('ambientPlayer', defaultValue: true) as bool;
+      !PerformancePrefs.enabled &&
+      (_box.get('ambientPlayer', defaultValue: true) as bool);
   Future<void> setAmbientPlayer(bool value) => _box.put('ambientPlayer', value);
+
+  /// Aspect ratio a video opens with: 'fit', 'zoom' or 'stretch'. The player's
+  /// own button still cycles it for the current video.
+  String get defaultAspect {
+    final v = _box.get('defaultAspect', defaultValue: 'fit') as String;
+    return const {'fit', 'zoom', 'stretch'}.contains(v) ? v : 'fit';
+  }
+
+  Future<void> setDefaultAspect(String value) =>
+      _box.put('defaultAspect', value);
+
+  /// The same glow in landscape fullscreen, switched on its own. Off by
+  /// default: it samples the video far more often than the portrait glow.
+  bool get ambientLandscape =>
+      !PerformancePrefs.enabled &&
+      (_box.get('ambientLandscape', defaultValue: false) as bool);
+  Future<void> setAmbientLandscape(bool value) =>
+      _box.put('ambientLandscape', value);
 
   /// Show the link list before every episode plays, instead of auto-picking.
   bool get chooseLinkFirst =>
@@ -1291,4 +1311,94 @@ class PlaybackPrefs {
       _box.get('autoDownloadSubtitles', defaultValue: true) as bool;
   Future<void> setAutoDownloadSubtitles(bool value) =>
       _box.put('autoDownloadSubtitles', value);
+
+  // ── Link prefetching & pre-caching (all off by default) ───────────────────
+
+  /// Also buffer a few seconds of the next episode before it starts.
+  bool get cacheNextEpisodeEarly => Hive.isBoxOpen(boxName)
+      ? _box.get('cacheNextEpisodeEarly', defaultValue: false) == true
+      : false;
+  Future<void> setCacheNextEpisodeEarly(bool value) =>
+      _box.put('cacheNextEpisodeEarly', value);
+
+  // ── Up Next card ──────────────────────────────────────────────────────────
+
+  /// Show the Up Next card near the end of an episode (needs autoplay next).
+  bool get showNextEpisodePopup => Hive.isBoxOpen(boxName)
+      ? _box.get('showNextEpisodePopup', defaultValue: true) == true
+      : true;
+  Future<void> setShowNextEpisodePopup(bool value) =>
+      _box.put('showNextEpisodePopup', value);
+
+  static const int nextEpisodeCountdownMin = 3;
+  static const int nextEpisodeCountdownMax = 30;
+  static const int nextEpisodeCountdownDefault = 6;
+
+  /// Countdown on the Up Next card, in seconds (3–30, default 6).
+  int get nextEpisodeCountdownSeconds {
+    if (!Hive.isBoxOpen(boxName)) return nextEpisodeCountdownDefault;
+    final v = _box.get('nextEpisodeCountdownSeconds');
+    return v is num && v.isFinite
+        ? v.toInt().clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax)
+        : nextEpisodeCountdownDefault;
+  }
+
+  Future<void> setNextEpisodeCountdownSeconds(int value) => _box.put(
+    'nextEpisodeCountdownSeconds',
+    value.clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax),
+  );
+
+  // ── Seekbar style ──────────────────────────────────────────────────────────
+  static const playerUiClassic = 'classic';
+  static const playerUiGlassDock = 'glass_dock';
+  static const playerGlassOff = 'off';
+  static const playerGlassAuto = 'auto';
+  static const playerGlassLive = 'live';
+
+  static String normalizePlayerUiStyle(Object? value) =>
+      value == playerUiGlassDock ? playerUiGlassDock : playerUiClassic;
+
+  static String normalizePlayerGlassBlur(Object? value) => switch (value) {
+    playerGlassOff => playerGlassOff,
+    playerGlassLive => playerGlassLive,
+    _ => playerGlassAuto,
+  };
+
+  // Performance mode forces the cheap look everywhere these are read (the
+  // Flutter player, the native player's launch args, the settings summary).
+  // The saved choice is untouched, so turning the mode off restores it.
+  String get playerUiStyle =>
+      Hive.isBoxOpen(boxName) && !PerformancePrefs.enabled
+      ? normalizePlayerUiStyle(_box.get('playerUiStyle'))
+      : playerUiClassic;
+
+  String get playerGlassBlur => PerformancePrefs.enabled
+      ? playerGlassOff
+      : Hive.isBoxOpen(boxName)
+      ? normalizePlayerGlassBlur(_box.get('playerGlassBlur'))
+      : playerGlassAuto;
+
+  Future<void> setPlayerUiStyle(String value) =>
+      _box.put('playerUiStyle', normalizePlayerUiStyle(value));
+
+  Future<void> setPlayerGlassBlur(String value) =>
+      _box.put('playerGlassBlur', normalizePlayerGlassBlur(value));
+
+  static const String seekbarStyleWavy = 'wavy';
+  static const String seekbarStyleNormal = 'normal';
+
+  /// Normalises stored or wire seekbar style values: only `'wavy'` is wavy,
+  /// anything else (unset, `'normal'`, legacy `'default'`) is `'normal'`.
+  static String normalizeSeekbarStyle(Object? raw) =>
+      raw == seekbarStyleWavy ? seekbarStyleWavy : seekbarStyleNormal;
+
+  /// Active seekbar style across Android Native Player and Flutter MPV:
+  /// `'normal'` (default) or `'wavy'`.
+  String get seekbarStyle =>
+      Hive.isBoxOpen(boxName) && !PerformancePrefs.enabled
+      ? normalizeSeekbarStyle(_box.get('seekbarStyle'))
+      : seekbarStyleNormal;
+
+  Future<void> setSeekbarStyle(String value) =>
+      _box.put('seekbarStyle', normalizeSeekbarStyle(value));
 }

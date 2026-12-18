@@ -19,7 +19,21 @@ import 'animation_prefs.dart';
 /// Self-gating: on TV, or with [AnimationPrefs.listAnimations] off, the child
 /// is returned untouched with no detector and no controller.
 class RevealItem extends StatefulWidget {
-  const RevealItem({super.key, required this.index, required this.child});
+  const RevealItem({
+    super.key,
+    required this.index,
+    required this.child,
+    this.shouldReveal,
+    this.startShown = false,
+  });
+
+  /// Skips the entrance: the card is fully shown from its first frame, so it
+  /// never sits invisible waiting for the visibility check.
+  final bool startShown;
+
+  /// Asked once, when the card first becomes visible. Returning false shows
+  /// the card at once with no entrance. Null means always reveal.
+  final bool Function()? shouldReveal;
 
   /// Position in the list — drives the stagger so a screenful cascades in
   /// rather than snapping as one block.
@@ -63,6 +77,10 @@ class _RevealItemState extends State<RevealItem>
       vsync: this,
       duration: const Duration(milliseconds: 380),
     );
+    if (widget.startShown) {
+      _c!.value = 1;
+      _fired = true;
+    }
   }
 
   @override
@@ -75,6 +93,10 @@ class _RevealItemState extends State<RevealItem>
   void _onVisible(VisibilityInfo info) {
     if (_fired || !mounted || info.visibleFraction <= 0) return;
     _fired = true;
+    if (!(widget.shouldReveal?.call() ?? true)) {
+      _c?.value = 1;
+      return;
+    }
     // Cascade across a screenful. The old stagger was `index % 4`, which reset
     // every fourth card, so items 4, 8, 12… all started together and there was
     // no wave. Modulo 8 with a longer step reads as one continuous run, and
@@ -99,7 +121,9 @@ class _RevealItemState extends State<RevealItem>
           final t = Curves.easeOutCubic.transform(c.value);
           // Full opacity arrives a little before the movement settles, so the
           // card is readable while it's still easing into place.
-          final fade = Curves.easeOut.transform((c.value * 1.4).clamp(0.0, 1.0));
+          final fade = Curves.easeOut.transform(
+            (c.value * 1.4).clamp(0.0, 1.0),
+          );
           return switch (_style) {
             ListAnimStyle.fade => Opacity(opacity: fade, child: child),
             ListAnimStyle.zoom => Opacity(

@@ -21,6 +21,13 @@ object PhonePlayerIntent {
     const val EXTRA_TITLE = "title"
     const val EXTRA_EP_LABEL = "episodeLabel"
     const val EXTRA_EP_LABELS = "episodeLabels"
+    const val EXTRA_SHOW_NEXT_POPUP = "showNextEpisodePopup"
+    const val EXTRA_NEXT_COUNTDOWN_SECS = "nextEpisodeCountdownSeconds"
+    const val EXTRA_EP_THUMBS = "episodeThumbs"
+    const val EXTRA_EP_NUMBERS = "episodeNumbers"
+    const val EXTRA_EP_CLEAN_TITLES = "episodeCleanTitles"
+    const val EXTRA_NEXT_UP_COLORS = "nextUpColors"
+    const val EXTRA_NEXT_UP_STRINGS = "nextUpStrings"
     const val EXTRA_EP_COUNT = "episodeCount"
     const val EXTRA_IS_MOVIE = "isMovie"
     const val EXTRA_START_INDEX = "startIndex"
@@ -74,6 +81,25 @@ object PhonePlayerIntent {
     const val EXTRA_SESSION = "sessionId" // Dart session; guards late updates
     const val EXTRA_AUTO_ENGINE_FALLBACK = "autoPlayerFallback"
     const val EXTRA_AMBIENT_ENABLED = "ambientPlayer"
+    const val EXTRA_AMBIENT_LANDSCAPE = "ambientLandscape"
+    const val EXTRA_DEFAULT_ASPECT = "defaultAspect"
+    const val EXTRA_SEEKBAR_STYLE = "seekbarStyle"
+
+    const val EXTRA_PLAYER_UI_STYLE = "playerUiStyle"
+    const val EXTRA_PLAYER_GLASS_BLUR = "playerGlassBlur"
+    const val EXTRA_GLASS_TITLE_LOGO = "glassTitleLogo"
+    const val EXTRA_GLASS_LOGO_HEADERS = "glassLogoHeaders"
+    const val EXTRA_GLASS_EPISODE_LABELS = "glassEpisodeLabels"
+    const val EXTRA_GLASS_STRINGS = "glassStrings"
+
+    fun normalizePlayerUiStyle(value: Any?): String =
+        if (value == "glass_dock") "glass_dock" else "classic"
+
+    fun normalizePlayerGlassBlur(value: Any?): String = when (value) {
+        "off" -> "off"
+        "live" -> "live"
+        else -> "auto"
+    }
 
     // Reported over the channel on close, not via setResult — the phone player
     // is started with startActivity, so there is no onActivityResult to hook.

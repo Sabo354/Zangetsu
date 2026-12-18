@@ -211,7 +211,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         var current: java.lang.ref.WeakReference<android.app.Activity>? = null
     }
 
+    private val campaignDisplay = FirebaseCampaignDisplay(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        campaignDisplay.attach()
         // FlutterActivity did this for us, before its own super.onCreate: swap the
         // splash LaunchTheme for NormalTheme once the process is up, so the window
         // background behind Flutter is the flat app colour rather than the splash
@@ -219,6 +222,13 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // would show through wherever Flutter doesn't paint (transitions, PiP).
         // The manifest meta-data is unchanged; we just have to read it ourselves.
         switchLaunchThemeForNormalTheme()
+        // Create (or fetch) the cached engine BEFORE super.onCreate. After Android
+        // kills the app in the background, super.onCreate restores the saved
+        // FlutterFragment straight away, and that fragment asks FlutterEngineCache
+        // for "audio_service_engine". In a fresh process nothing has put it there
+        // yet, so the app crashed on reopen ("The requested cached FlutterEngine
+        // did not exist"). getFlutterEngine only needs the application context.
+        val engine = AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         // Tracks which of our screens are resumed so the TV can tell a phone
         // remote whether the app / player is on screen.
@@ -229,8 +239,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // fragment would spin up a second FlutterEngine and run the app twice.
         val existing =
             supportFragmentManager.findFragmentByTag(TAG_FLUTTER) as? FlutterFragment
-        // The foreground media service and the fragment must use the same engine.
-        val engine = AudioServicePlugin.getFlutterEngine(this)
+        // The foreground media service and the fragment use the same engine
+        // (created above, before super.onCreate).
         // A fragment only calls configureFlutterEngine for an engine it creates
         // itself, never for a cached one — so run our channel setup by hand.
         configureFlutterEngine(engine)
@@ -305,6 +315,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     }
 
     override fun onPause() {
+        campaignDisplay.setHomeVisible(false)
         // Stop sending remote input (held keys, volume) once the screen goes away.
         RemoteCompanionBridge.shared?.releaseControl()
         playerOrientationObserver?.disable()
@@ -465,6 +476,15 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // does it too.
         if (configuredEngine === flutterEngine) return
         configuredEngine = flutterEngine
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/firebase_campaigns")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setHomeVisible") {
+                    result.notImplemented()
+                } else {
+                    campaignDisplay.setHomeVisible(call.arguments == true)
+                    result.success(null)
+                }
+            }
         // "zangetsu/companion": Dart <-> native for the phone remote. On the TV,
         // CompanionReceiver uses it to ask Dart for catalogue actions, and Dart
         // reports catalogue `playbackError`s here; every other call goes to the
@@ -682,11 +702,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "remuxTsToMp4" -> {
                         val input = call.argument<String>("input")
                         val output = call.argument<String>("output")
+                        val audio = call.argument<String>("audio")?.takeIf { it.isNotEmpty() }
                         if (input.isNullOrEmpty() || output.isNullOrEmpty()) {
                             result.error("BAD_ARGS", "input/output required", null)
                         } else {
                             Thread {
-                                val ok = com.spyou.watch_app.download.TsRemuxer.remux(input, output)
+                                val ok = com.spyou.watch_app.download.TsRemuxer.remux(input, output, audio)
                                 runOnUiThread { result.success(ok) }
                             }.start()
                         }
@@ -1012,14 +1033,20 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "listSources" -> {
                         csExecutor.execute {
                             try {
-                                host.loadAll(repo.cachedFiles())
+                                // Plugins with a cached source list stay dormant
+                                // and load on first use; only new, updated or
+                                // eager-only plugins load now (loading all of them
+                                // every launch got the TV app killed for memory).
+                                val files = repo.cachedFiles()
+                                host.prepareSources(files)
                                 // Retry any that hard-failed on the AppCompatActivity
                                 // cast against a real activity, so they survive a
-                                // restart (loadAll runs every launch).
+                                // restart.
                                 loadPluginsViaActivity(host.pendingActivityLoads())
                                 // Plugins that defer registerMainAPI to
                                 // afterPluginsLoadedEvent register now.
                                 host.firePluginsLoaded()
+                                host.saveApiCache(files)
                                 val apis = host.installedApis()
                                 runOnUiThread { result.success(apis) }
                             } catch (e: Exception) {
@@ -1418,15 +1445,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // channel throws or is missing, so a bad response here never breaks
         // a working source.
         // The novel client must present the device's real WebView UA — see
-        // NovelHttp.deviceUserAgent. Best-effort: this can throw while WebView
-        // is being updated, and a null just leaves the old behaviour.
-        if (NovelHttp.deviceUserAgent == null) {
-            NovelHttp.deviceUserAgent = runCatching {
-                android.webkit.WebSettings.getDefaultUserAgent(this)
-                    .replace("; wv", "")
-                    .takeIf { it.isNotBlank() }
-            }.getOrNull()
-        }
+        // NovelHttp.deviceUserAgent. It is read on the first novel request, not
+        // here: reading it starts Chromium, which cost ~1.5 s of the main
+        // thread at every app start.
+        NovelHttp.appContext = applicationContext
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/novel_http")
             .setMethodCallHandler { call, result ->
                 if (call.method != "request") {
@@ -1866,6 +1888,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 artworkHeaders.orEmpty().flatMap { (key, value) -> listOf(key, value) }.toTypedArray(),
             )
             call.argument<String>("title")?.let { intent.putExtra(TvPlayerActivity.EXTRA_TITLE, it) }
+            call.argument<String>("synopsis")?.let { intent.putExtra(TvPlayerActivity.EXTRA_SYNOPSIS, it) }
+            call.argument<String>("year")?.let { intent.putExtra(TvPlayerActivity.EXTRA_YEAR, it) }
+            call.argument<List<String>>("cast")?.let { intent.putExtra(TvPlayerActivity.EXTRA_CAST, it.toTypedArray()) }
             call.argument<String>("episodeLabel")?.let { intent.putExtra(TvPlayerActivity.EXTRA_EP_LABEL, it) }
             call.argument<String>("mimeType")?.let { intent.putExtra(TvPlayerActivity.EXTRA_MIME, it) }
             call.argument<String>("drmKid")?.let { intent.putExtra(TvPlayerActivity.EXTRA_DRM_KID, it) }
@@ -1881,6 +1906,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             call.argument<String>("category")?.let { intent.putExtra(TvPlayerActivity.EXTRA_CATEGORY, it) }
             call.argument<List<String>>("episodeLabels")?.let {
                 intent.putExtra(TvPlayerActivity.EXTRA_EP_LABELS, it.toTypedArray())
+            }
+            call.argument<List<String>>("episodeThumbs")?.let {
+                intent.putExtra(TvPlayerActivity.EXTRA_EP_THUMBS, it.toTypedArray())
             }
             call.argument<List<String>>("availableCategories")?.let {
                 intent.putExtra(TvPlayerActivity.EXTRA_AVAIL_CATS, it.toTypedArray())
@@ -2178,6 +2206,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     }
 
     override fun onDestroy() {
+        campaignDisplay.close()
         companionRemote.detach(this)
         // Only the activity that owns the receiver tears it down (a recreated
         // activity may already have taken over).

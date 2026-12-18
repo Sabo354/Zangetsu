@@ -7,8 +7,7 @@ import 'package:gal/gal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'engine/z_types.dart';
 import '../../core/platform/app_paths.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -25,6 +24,7 @@ import '../../core/models/episode.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/hls.dart';
+import '../../core/playback/link_warmup.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/source_health_store.dart';
 import '../../core/playback/filler_service.dart';
@@ -56,6 +56,7 @@ import 'shader_presets.dart';
 import 'subtitle_font_service.dart';
 import 'subtitle_style.dart' show libassOutline;
 import 'player_lifecycle.dart';
+import 'engine/z_player.dart';
 import 'playback_failover.dart';
 import 'player_engine_fallback.dart';
 
@@ -406,56 +407,36 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// broadcast. Null (and never set) outside a room — zero effect on normal use.
   void Function(String event, Duration pos)? onLocalPlayback;
 
+  /// Optional UI hook notified after [seekTo] or [seekBy] runs (e.g. instant ambient refresh).
+  VoidCallback? onUserSeek;
+
   /// The currently-playing category. Re-resolving sources rewrites the
   /// episode URL's `/sub/` ↔ `/dub/` segment to this. Persisted per-title.
   String _activeCategory;
 
   // Only unused preparation is shared; every session owns and disposes its core.
-  late final Player player = sl<MpvPlayerPool>().acquire(
-    libass: sl<PlaybackPrefs>().styledSubtitles,
-  );
+  late final ZPlayer player =
+      sl<MpvPlayerPool>().acquire(libass: sl<PlaybackPrefs>().styledSubtitles)
+        // Read the first time the picture is shown, as the old VideoController was.
+        ..applyVideoConfig(
+          () => ZVideoConfig(
+            // Apple only, see [_configHwdec]. Null elsewhere keeps the engine's
+            // own default (and its emulator fallback).
+            hwdec: _configHwdec(),
+            // Creation-time: mpv cannot switch `vo` live. Only gpu-next while
+            // Anime4K is on, see [_resolveVideoOutput].
+            vo: _resolveVideoOutput(),
+            // TV only: cap the output at 720p so a weak GPU is not compositing a
+            // full 1080p/4K texture every frame. Phones keep full resolution.
+            width: sl<AppMode>().isTv ? 1280 : null,
+            height: sl<AppMode>().isTv ? 720 : null,
+          ),
+        );
   final PlayerLifecycleGate _lifecycle = PlayerLifecycleGate();
   Future<void>? _nativeTeardown;
 
   /// Completes after this cubit's native player has been disposed.
   Future<void> get nativeTeardown => _nativeTeardown ?? Future<void>.value();
-  late final VideoController videoController = VideoController(
-    player,
-    configuration: VideoControllerConfiguration(
-      // Pin hardware decoding (media_kit's default, made explicit) — smoother
-      // high-res playback + less battery/heat. media_kit auto-falls back to
-      // software decode if the device can't hardware-decode a codec.
-      enableHardwareAcceleration: true,
-      // Apple only — see [_configHwdec]. Null on Android, which keeps
-      // media_kit's own default (and its emulator fallback) exactly as before.
-      hwdec: _configHwdec(),
-      // Attach the Android render surface only once the video's dimensions are
-      // known, so it isn't created then resized on the first frame — kills the
-      // black-frame/resize hitch at playback start.
-      androidAttachSurfaceAfterVideoParameters: true,
-      // Render video through the older SurfaceTexture path instead of the newer
-      // SurfaceProducer (the media_kit default). SurfaceProducer paces frames on
-      // Flutter's own vsync loop, which pins the panel at the UI's max refresh
-      // (120Hz) all through playback — the "fps lock" regression vs 1.8.0, which
-      // predated SurfaceProducer. SurfaceTexture is producer-paced (mpv's real
-      // frame timing), so the panel follows the video's fps again like 1.8.0.
-      enableAndroidSurfaceProducer: false,
-      // Route video enhancement (GLSL upscaling) through mpv's gpu-next renderer,
-      // which maps to gpu-api=vulkan,opengl — far more efficient for shaders than
-      // the default gpu (OpenGL) path, so upscaling stays smooth. ONLY when
-      // enhancement is on (opt-in), so default playback is byte-identical. This
-      // is creation-time (mpv can't switch vo live), so it's read here per open.
-      vo: _resolveVideoOutput(),
-      // TV-ONLY: cap the video OUTPUT to 720p. On old TVs the frame is still
-      // hardware-decoded, but the weak GPU chokes compositing a full 1080p/4K
-      // texture every frame → visible playback lag. Capping the render size is
-      // media_kit's documented performance lever ("substantial performance
-      // improvements if a small width & height is specified"). Phones are
-      // untouched — null keeps full-resolution output as before.
-      width: sl<AppMode>().isTv ? 1280 : null,
-      height: sl<AppMode>().isTv ? 720 : null,
-    ),
-  );
 
   /// Bumped whenever the subtitle style changes (or a source opens). The player
   /// screen listens to rebuild the Video's [SubtitleViewConfiguration] — media_kit
@@ -844,8 +825,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// seeks fine; this is what lets the MP4 mirrors behave like they do in
   /// ExoPlayer-based apps.
   Future<void> _configureMpv() async {
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty('force-seekable', 'yes');
         await p.setProperty(
@@ -945,7 +926,7 @@ class PlayerCubit extends Cubit<PlayerState> {
 
   /// Apply the saved Anime4K enhancement (upscaling shaders + render tuning) to
   /// mpv (best-effort). Off resets everything to mpv defaults.
-  Future<void> _applyShader(NativePlayer p) async {
+  Future<void> _applyShader(ZMpv p) async {
     try {
       final prefs = sl<PlaybackPrefs>();
       final style = prefs.videoShaderStyle;
@@ -962,7 +943,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// smooths colour banding in gradients; the High tier also uses spline36/
   /// mitchell scaling. Off restores mpv's default scaler choices.
   Future<void> _applyRenderQuality(
-    NativePlayer p, {
+    ZMpv p, {
     required bool on,
     required bool high,
   }) async {
@@ -985,20 +966,20 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// the shader itself applies immediately either way.
   Future<void> setShaderStyle(String style) async {
     await sl<PlaybackPrefs>().setVideoShaderStyle(style);
-    final p = player.platform;
-    if (p is NativePlayer) await _applyShader(p);
+    final p = player.mpv;
+    if (p != null) await _applyShader(p);
     _toast('Anime4K Enhancement: ${ShaderPresets.styleById(style).label}');
   }
 
   /// Change the Anime4K GPU tier (mid/high) live and re-apply the current style.
   Future<void> setShaderTier(String tier) async {
     await sl<PlaybackPrefs>().setVideoShaderTier(tier);
-    final p = player.platform;
-    if (p is NativePlayer) await _applyShader(p);
+    final p = player.mpv;
+    if (p != null) await _applyShader(p);
   }
 
   /// Apply the saved colour-adjustment values to mpv's equalizer (best-effort).
-  Future<void> _applyColorProfile(NativePlayer p) async {
+  Future<void> _applyColorProfile(ZMpv p) async {
     try {
       final prefs = sl<PlaybackPrefs>();
       await p.setProperty('brightness', '${prefs.colorBrightness}');
@@ -1012,8 +993,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// Live preview of one colour value while a slider is dragged — sets the mpv
   /// property WITHOUT persisting (fast, no Hive write per frame).
   Future<void> previewColor(String mpvProp, int value) async {
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty(mpvProp, '$value');
       } catch (_) {}
@@ -1046,8 +1027,8 @@ class PlayerCubit extends Cubit<PlayerState> {
     await prefs.setColorSaturation(c.saturation);
     await prefs.setColorGamma(c.gamma);
     await prefs.setColorHue(c.hue);
-    final p = player.platform;
-    if (p is NativePlayer) await _applyColorProfile(p);
+    final p = player.mpv;
+    if (p != null) await _applyColorProfile(p);
   }
 
   /// Reset all colour values to neutral (0).
@@ -1059,7 +1040,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// Copy the app's bundled .ttf subtitle fonts to a real on-disk folder and
   /// point mpv/libass at it via `sub-fonts-dir`, so `sub-font` (the Subtitle
   /// style picker) can actually resolve them. Best-effort, never throws.
-  Future<void> _setupSubtitleFonts(NativePlayer p) async {
+  Future<void> _setupSubtitleFonts(ZMpv p) async {
     try {
       final dir = await writableAppSubdir('sub_fonts');
       if (!_subFontsExtracted) {
@@ -1210,7 +1191,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (_prefetchedNextForIndex != idx &&
             idx + 1 < episodes.length &&
             _lastDur > Duration.zero &&
-            p >= _lastDur * 0.85) {
+            (_prefetchNextForIdx == idx || p >= _lastDur * 0.85)) {
           _prefetchedNextForIndex = idx;
           final nextUrl = _episodeUrl(episodes[idx + 1]);
           if (sourceId == stremioSourceId &&
@@ -1235,6 +1216,10 @@ class PlayerCubit extends Cubit<PlayerState> {
                 .catchError((_) => <VideoSource>[]);
           } else {
             sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
+            if (sl<PlaybackPrefs>().cacheNextEpisodeEarly &&
+                !sl<AppMode>().isTv) {
+              unawaited(_warmNextLink(nextUrl));
+            }
           }
         }
       }),
@@ -1348,8 +1333,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<void> setDecoder(String mode) async {
     await sl<PlaybackPrefs>().setVideoDecoder(mode);
     _softwareDecoderFallbackActive = false;
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty('hwdec', sl<PlaybackPrefs>().hwdecValue);
       } catch (_) {}
@@ -1387,6 +1372,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     _pendingResume = Duration.zero; // user took control → drop the resume floor
     _markUserSeek(d);
     player.seek(d);
+    onUserSeek?.call();
     if (roomRole == RoomRole.host) onLocalPlayback?.call('seek', d);
   }
 
@@ -1401,6 +1387,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         : (dur > Duration.zero && target > dur ? dur : target);
     _markUserSeek(clamped);
     player.seek(clamped);
+    onUserSeek?.call();
     if (roomRole == RoomRole.host) onLocalPlayback?.call('seek', clamped);
   }
 
@@ -2643,6 +2630,16 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// (independent of which source plays by default). Fire-and-forget; the menu
   /// appears once the master is fetched + parsed. Resets prior quality state.
   void _buildQualityMenu(int gen) {
+    unawaited(_probeQualityMenu(gen));
+  }
+
+  @visibleForTesting
+  Future<void> buildQualityMenuForTest() => _probeQualityMenu(_gen);
+
+  @visibleForTesting
+  VideoSource? get hlsMasterForTest => _hlsMaster;
+
+  Future<void> _probeQualityMenu(int gen) async {
     emit(state.copyWith(qualities: const [], activeQuality: () => null));
     _hlsMaster = null;
 
@@ -2658,51 +2655,79 @@ class PlayerCubit extends Cubit<PlayerState> {
         s.container != SourceContainer.torrent &&
         (s.drmKid == null || s.drmKid!.isEmpty);
 
-    VideoSource? tagged;
-    VideoSource? byUrl;
+    final active = state.active;
+    final seenUrls = <String>{};
+    final candidates = <({VideoSource source, bool sniff})>[];
+
+    void addCandidate(VideoSource s, {required bool sniff}) {
+      if (!playable(s)) return;
+      if (seenUrls.add(s.url)) {
+        candidates.add((source: s, sniff: sniff));
+      }
+    }
+
+    // Prefer the actively playing HLS source first so the quality menu tracks
+    // its ladder, then fall through remaining HLS mirrors if an earlier link
+    // turns out to be a single-variant media playlist.
+    if (active != null && active.container == SourceContainer.hls) {
+      addCandidate(active, sniff: false);
+    }
     for (final s in state.sources) {
-      if (!playable(s)) continue;
-      if (tagged == null && s.container == SourceContainer.hls) tagged = s;
-      if (byUrl == null && looksLikeHlsUrl(s.url)) byUrl = s;
+      if (s.container == SourceContainer.hls) {
+        addCandidate(s, sniff: false);
+      }
+    }
+    if (active != null && looksLikeHlsUrl(active.url)) {
+      addCandidate(active, sniff: false);
+    }
+    for (final s in state.sources) {
+      if (looksLikeHlsUrl(s.url)) {
+        addCandidate(s, sniff: false);
+      }
     }
     // Last resort: whatever is actually playing. Sniffed, so a non-playlist
     // costs one ranged request and is dropped.
-    final active = state.active;
-    final guess = (active != null && playable(active))
-        ? active
-        : state.sources.where(playable).firstOrNull;
+    if (candidates.isEmpty) {
+      final guess = (active != null && playable(active))
+          ? active
+          : state.sources.where(playable).firstOrNull;
+      if (guess != null) addCandidate(guess, sniff: true);
+    }
+    if (candidates.isEmpty) return;
 
-    final candidate = tagged ?? byUrl ?? guess;
-    if (candidate == null) return;
-    _hlsMaster = candidate;
-    // Only the last rung is a guess; the first two are known playlists and
-    // keep issuing exactly the request they always did.
-    final sniff = tagged == null && byUrl == null;
-    // Once per episode open. Kept because this line (plus the status below)
-    // is what identified a DASH stream being fed to an HLS-only parser —
-    // reading the code twice had produced two wrong answers.
-    debugPrint(
-      '[quality] candidate=${candidate.label ?? candidate.url} '
-      'container=${candidate.container.name} sniff=$sniff',
-    );
-    fetchHlsVariants(candidate.url, candidate.headers, _dio, sniff: sniff).then(
-      (vs) {
-        debugPrint(
-          '[quality] variants=${vs.length} '
-          '${vs.map((v) => v.quality).join(",")}',
-        );
-        if (gen == _gen && vs.length > 1) {
-          emit(state.copyWith(qualities: vs));
-          // Variants arrive async (after the initial open), so re-apply the
-          // default-quality pref now that the HLS ladder is known.
-          _applyDefaultQuality();
-        } else if (vs.length <= 1) {
-          // Not a ladder after all — don't leave a non-HLS source pinned as the
-          // master, or selectQuality would reopen the wrong thing.
-          if (gen == _gen && sniff) _hlsMaster = null;
-        }
-      },
-    );
+    for (final entry in candidates) {
+      if (gen != _gen || isClosed) return;
+      final candidate = entry.source;
+      // Once per candidate. Kept because this line (plus the status below)
+      // is what identified a DASH stream being fed to an HLS-only parser —
+      // reading the code twice had produced two wrong answers.
+      debugPrint(
+        '[quality] candidate=${candidate.label ?? candidate.url} '
+        'container=${candidate.container.name} sniff=${entry.sniff}',
+      );
+      final vs = await fetchHlsVariants(
+        candidate.url,
+        candidate.headers,
+        _dio,
+        sniff: entry.sniff,
+      );
+      debugPrint(
+        '[quality] variants=${vs.length} '
+        '${vs.map((v) => v.quality).join(",")}',
+      );
+      if (gen != _gen || isClosed) return;
+      if (vs.length > 1) {
+        _hlsMaster = candidate;
+        emit(state.copyWith(qualities: vs));
+        // Variants arrive async (after the initial open), so re-apply the
+        // default-quality pref now that the HLS ladder is known.
+        _applyDefaultQuality();
+        return;
+      }
+    }
+    // No candidate exposed a multi-variant ladder — keep _hlsMaster cleared so
+    // selectQuality never reopens a single-variant media playlist.
+    if (gen == _gen && !isClosed) _hlsMaster = null;
   }
 
   /// Switch the HLS resolution. [v] == null → Auto (highest); otherwise the
@@ -2716,8 +2741,8 @@ class PlayerCubit extends Cubit<PlayerState> {
     // Target the variant by bitrate; 'max' for Auto (or when BANDWIDTH is
     // missing, since we can't pin precisely without it).
     final target = (v == null || v.bandwidth <= 0) ? 'max' : '${v.bandwidth}';
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty('hls-bitrate', target);
       } catch (_) {}
@@ -3012,9 +3037,9 @@ class PlayerCubit extends Cubit<PlayerState> {
         trimmedLocal = true;
       }
     }
-    final plat = player.platform;
+    final plat = player.mpv;
     final setupSteps = <Future<void> Function()>[];
-    if (plat is NativePlayer) {
+    if (plat != null) {
       final hwdecOverride = softwareDecoderOverride(
         retryWithSoftware: softwareDecodeRetry,
         fallbackActive: _softwareDecoderFallbackActive,
@@ -3233,7 +3258,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (isHarmlessPlaybackError(e)) return;
     final active = state.active;
     if (active != null &&
-        player.platform is NativePlayer &&
+        player.mpv != null &&
         shouldRetryWithSoftwareDecoder(
           isLocalFile: _openedLocalFile,
           alreadyRetried: _softwareDecodeRetried,
@@ -3751,6 +3776,40 @@ class PlayerCubit extends Cubit<PlayerState> {
   // following episode's stream is already resolved when binge-advancing. Tracks
   // the index it fired for so it re-arms whenever the episode/index changes.
   int _prefetchedNextForIndex = -1;
+
+  /// The episode the viewer tapped Next on: its next-episode prefetch runs on
+  /// the next position tick instead of waiting for 85%. Tied to the index, so
+  /// it can't carry over to another episode.
+  int _prefetchNextForIdx = -1;
+  void prefetchNextNow() => _prefetchNextForIdx = state.currentIndex;
+
+  /// Optional early start: once the next episode's links are in, send a tiny
+  /// request to the link Play will pick (same picker) so the server and DNS
+  /// are warm when it opens. Plain sources only; Stremio and Z Mode keep their
+  /// own path. Never changes what plays and never throws.
+  Future<void> _warmNextLink(String nextUrl) async {
+    try {
+      final sources = await sl<SourceRepository>().sources(
+        nextUrl,
+        sourceId: sourceId,
+        fast: true,
+      );
+      if (isClosed) return;
+      final target = LinkWarmup.targetFor(
+        pickDefault(
+          sources,
+          prefer: _activeCategory == 'dub' ? AudioKind.dub : AudioKind.sub,
+          preferQuality: _preferredQuality(),
+        ),
+      );
+      if (target == null) return;
+      final ok = await LinkWarmup.warm(target.url, target.headers);
+      debugPrint('[next-episode] early start ${ok ? "ready" : "skipped"}');
+    } catch (_) {
+      // Best effort: the next episode opens exactly as it would without this.
+    }
+  }
+
   List<SkipInterval> get currentSkips => _skips;
 
   /// Interval starts (ms) already auto-skipped for the current episode.
@@ -3902,8 +3961,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// Read a single mpv property as a string, for the in-player info overlay.
   /// Read-only — never touches playback. Returns null when unavailable.
   Future<String?> mpvStat(String property) async {
-    final p = player.platform;
-    if (p is! NativePlayer) return null;
+    final p = player.mpv;
+    if (p == null) return null;
     try {
       final v = await p.getProperty(property);
       return v.isEmpty ? null : v;
@@ -3914,8 +3973,8 @@ class PlayerCubit extends Cubit<PlayerState> {
 
   Future<void> setSubtitleDelay(Duration d) async {
     subtitleDelay = d;
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty('sub-delay', (d.inMilliseconds / 1000).toString());
       } catch (_) {}
@@ -3924,8 +3983,8 @@ class PlayerCubit extends Cubit<PlayerState> {
 
   Future<void> setAudioDelay(Duration d) async {
     audioDelay = d;
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty(
           'audio-delay',
@@ -3945,8 +4004,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// position) via mpv. Called after each open and whenever the user changes a
   /// style preference.
   Future<void> applySubtitleStyle() async {
-    final p = player.platform;
-    if (p is! NativePlayer) return;
+    final p = player.mpv;
+    if (p == null) return;
     final prefs = sl<PlaybackPrefs>();
     // Text colour: prefer the new hex pref (#RRGGBBAA → mpv #AARRGGBB), else
     // fall back to the legacy white/yellow token.
@@ -4036,8 +4095,8 @@ class PlayerCubit extends Cubit<PlayerState> {
     final v = percent.clamp(0, 200);
     await sl<PlaybackPrefs>().setVolumeBoost(v);
     // Real software gain via mpv's native volume property (0–200, softvol).
-    final p = player.platform;
-    if (p is NativePlayer) {
+    final p = player.mpv;
+    if (p != null) {
       try {
         await p.setProperty('volume', v.toString());
       } catch (_) {}
@@ -4052,8 +4111,8 @@ class PlayerCubit extends Cubit<PlayerState> {
   }
 
   Future<void> _applyAudioFilters() async {
-    final p = player.platform;
-    if (p is! NativePlayer) return;
+    final p = player.mpv;
+    if (p == null) return;
     try {
       await p.setProperty('af', _audioFilterChain());
     } catch (_) {}

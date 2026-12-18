@@ -2,18 +2,24 @@ import 'dart:async';
 
 import 'package:hive/hive.dart';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show Listenable, listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/mihon/mihon_manager.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_provider.dart';
 import '../../core/stremio/stremio_home_cache.dart';
+import '../../core/profiles/profile_source_filter.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/models/home_section.dart';
 import '../../core/models/media_item.dart';
+import '../../core/playback/playback_prefs.dart';
+import '../../core/provider/cloudstream_provider.dart';
+import '../../core/provider/provider_manager.dart';
+import '../../core/provider/provider_registry.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/state/active_source_cubit.dart';
 import '../../core/theme/app_colors.dart';
@@ -106,6 +112,11 @@ class SourceCatalogueHomeContentState
   bool _openingItem = false;
   int _generation = 0;
   StremioManager? _stremioManager;
+  late final Listenable _nativeSources = Listenable.merge([
+    if (sl.isRegistered<CloudStreamManager>()) sl<CloudStreamManager>(),
+    if (sl.isRegistered<AniyomiManager>()) sl<AniyomiManager>(),
+    if (sl.isRegistered<MihonManager>()) sl<MihonManager>(),
+  ]);
   ViewerProfileStore? _profiles;
   Timer? _sectionUpdateTimer;
   List<HomeSection>? _pendingSections;
@@ -113,7 +124,8 @@ class SourceCatalogueHomeContentState
   // Sabo: "Alle Quellen" shows every installed source, also ones the app
   // doesn't classify as this mode. Remembered on the device.
   static const String _showAllKey = 'sourceCatalogueShowAll';
-  bool _showAll = Hive.isBoxOpen('ui_prefs') &&
+  bool _showAll =
+      Hive.isBoxOpen('ui_prefs') &&
       Hive.box('ui_prefs').get(_showAllKey) == true;
   Timer? _waitForSources;
   int _waitTicks = 0;
@@ -180,8 +192,10 @@ class SourceCatalogueHomeContentState
     _mode = _modeFor(widget);
     _sources = _sourcesForMode();
     _sourceId = _chooseSourceId(widget.initialSourceId);
+    _nativeSources.addListener(_onNativeSourcesChanged);
     _rememberSource();
-    if (_sourceId != null) _load(reset: true);    _ensureWaiting();
+    if (_sourceId != null) _load(reset: true);
+    _ensureWaiting();
   }
 
   @override
@@ -224,6 +238,27 @@ class SourceCatalogueHomeContentState
     _notifySections(const []);
   }
 
+  void _onNativeSourcesChanged() {
+    if (!mounted || _sourceId == 'stremio') return;
+    final previous = _sourceId;
+    if (!_updateSources()) return;
+    if (_sourceId == previous) {
+      setState(() {});
+      return;
+    }
+    if (_sourceId != null) {
+      unawaited(_load(reset: true));
+    } else {
+      _generation++;
+      setState(() {
+        _sections = null;
+        _loading = false;
+        _failed = false;
+      });
+    }
+    _notifySections(const []);
+  }
+
   void _notifySections(List<HomeSection> sections) {
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -235,18 +270,25 @@ class SourceCatalogueHomeContentState
 
   /// Used by Home's existing pull-to-refresh gesture when source mode is active.
   Future<void> refresh() async {
-    final sources = _sourcesForMode();
-    final changed = !listEquals(sources, _sources);
-    if (changed) {
-      _sources = sources;
-      _sourceId = _chooseSourceId(_sourceId);
-      _rememberSource();
-    }
+    final changed = _updateSources();
     if (_sourceId == null) {
       if (changed) setState(() {});
       return;
     }
     await _load(reset: changed, forceRefresh: true);
+  }
+
+  bool _updateSources() {
+    final sources = _sourcesForMode();
+    if (listEquals(sources, _sources)) return false;
+    _sources = sources;
+    _sourceId = _chooseSourceId(
+      widget.showSourcePicker
+          ? _sourceId ?? widget.initialSourceId
+          : widget.initialSourceId ?? _sourceId,
+    );
+    _rememberSource();
+    return true;
   }
 
   String? _chooseSourceId([String? preferred]) {
@@ -273,17 +315,41 @@ class SourceCatalogueHomeContentState
     return all - _sources.where((s) => s.id != 'stremio').length;
   }
 
-  List<({String id, String name})> _sourcesForMode() => _repository
-      .loadedSources
-      .where((source) {
-        final id = source.id;
-        // Stremio has its own catalogue toggle; never select it as a fallback.
-        if (widget.initialSourceId == 'stremio') return id == 'stremio';
-        if (id == 'stremio') return false;
-        if (_showAll) return true;
-        return sourceIdMatchesContentMode(id, _mode);
-      })
-      .toList(growable: false);
+  List<({String id, String name})> _sourcesForMode() {
+    final loaded = _repository.loadedSources;
+    if (widget.initialSourceId == 'stremio') {
+      return loaded.where((source) => source.id == 'stremio').toList();
+    }
+    final sources = {for (final source in loaded) source.id: source};
+    // Installed JS providers can load on demand while the shell is opening.
+    if (sl.isRegistered<ProviderRegistry>()) {
+      final registry = sl<ProviderRegistry>();
+      final showNsfw =
+          sl.isRegistered<PlaybackPrefs>() && sl<PlaybackPrefs>().nsfwSources;
+      final hidden = showNsfw ? const <String>{} : registry.nsfwSourceIds();
+      for (final entry in registry.getAll()) {
+        // Sabo: sources hidden for this profile stay hidden here too.
+        if (entry.enabled &&
+            !hidden.contains(entry.name) &&
+            !ProfileSourceFilter.instance.isHidden(entry.name)) {
+          sources.putIfAbsent(
+            entry.name,
+            () => (
+              id: entry.name,
+              name: entry.displayName.isEmpty ? entry.name : entry.displayName,
+            ),
+          );
+        }
+      }
+    }
+    return sources.values
+        .where(
+          (source) =>
+              source.id != 'stremio' &&
+              (_showAll || sourceIdMatchesContentMode(source.id, _mode)),
+        )
+        .toList(growable: false);
+  }
 
   Future<void> _load({bool reset = false, bool forceRefresh = false}) async {
     _sectionUpdateTimer?.cancel();
@@ -477,6 +543,7 @@ class SourceCatalogueHomeContentState
     _sectionUpdateTimer?.cancel();
     widget.controller?._detach(_controllerOwner);
     _stremioManager?.removeListener(_onStremioChanged);
+    _nativeSources.removeListener(_onNativeSourcesChanged);
     _profiles?.contextRevision.removeListener(_onProfileChanged);
     super.dispose();
   }
@@ -713,6 +780,7 @@ class SourceCatalogueHomeContentState
   }
 
   Widget _sectionRow(HomeSection section) => ContentRow(
+    titleStyle: AppText.homeShelfTitle,
     title: section.title,
     itemCount: section.items.length,
     itemWidth: posterRowWidth(context),

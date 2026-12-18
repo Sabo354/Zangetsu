@@ -15,6 +15,7 @@ import '../../core/models/media_item.dart';
 import '../../core/anilist/anilist_service.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/profiles/profile_scope.dart';
 import '../../l10n/ui_strings.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../core/ui/anilist_custom_lists_sheet.dart';
@@ -46,6 +47,8 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/tracker/tracker_switch_prefs.dart';
 import 'tracker_switch_popup.dart';
 import '../../core/ui/buttons.dart';
+import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/glass_prefs.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/placement_slide.dart';
 import 'animated_library_grid.dart';
@@ -158,6 +161,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   late WatchStatus? _statusFilter = widget.initialStatus; // null = All
   // Until a tab is tapped, the first tab (Watching by default) is on screen.
   bool _pickedTab = false;
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
 
   /// Selected AniList custom list, or null. Separate from [_categoryFilter]:
   /// that one is ours and local, this one is AniList's own and lives on their
@@ -350,6 +354,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     _pendingCommits.clear();
     _exiting.clear();
     _searchController.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -409,9 +414,53 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 if (_searching) _searchField(context),
                 if (widget.pinnedTracker == null) _kindTabs(context),
                 Expanded(
-                  child: tlState.isMyList
-                      ? _myListBody(context)
-                      : _trackerBody(context, tlState),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.axis == Axis.vertical) {
+                        final next = notification.metrics.pixels.clamp(
+                          0.0,
+                          120.0,
+                        );
+                        if (next != _scrollOffset.value) {
+                          _scrollOffset.value = next;
+                        }
+                      }
+                      return false;
+                    },
+                    child: Stack(
+                      children: [
+                        tlState.isMyList
+                            ? _myListBody(context)
+                            : _trackerBody(context, tlState),
+                        // 2.3.7 had no fade under the header; only the glass look does.
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: GlassPrefs.revision,
+                            builder: (context, _, _) => !GlassPrefs.glass
+                                ? const SizedBox.shrink()
+                                : ValueListenableBuilder<double>(
+                                    valueListenable: _scrollOffset,
+                                    builder: (context, offset, _) {
+                                      final progress = (offset / 48.0).clamp(
+                                        0.0,
+                                        1.0,
+                                      );
+                                      return FloatingGlassTopScrim(
+                                        scrollProgress: progress,
+                                        height: 18,
+                                        featherOnly: true,
+                                        color: AppColors.bg,
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             );
@@ -525,95 +574,115 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               };
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          // Original fill, minus the live backdrop blur that repainted on
-          // every scroll frame. Same color, border, corners — and the
-          // original shadows back outside it.
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 24,
-                  offset: const Offset(0, 4),
-                ),
-                BoxShadow(
-                  color: AppColors.accent.withValues(alpha: 0.10),
-                  blurRadius: 40,
-                  spreadRadius: -8,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.09),
-                  width: 0.5,
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-              child: Row(
-                children: [
-                  // The account this list belongs to, round and leading —
-                  // a tracker's own avatar, or yours on My List.
-                  _headerAvatar(context, active),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          // 19 overflowed the moment a handle was added
-                          // next to the tracker's name.
-                          style: AppText.title.copyWith(fontSize: 15.5),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          subtitle,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textTertiary,
-                            fontSize: 11,
+          child: ValueListenableBuilder<int>(
+            valueListenable: GlassPrefs.revision,
+            builder: (context, _, _) => ValueListenableBuilder<double>(
+              valueListenable: _scrollOffset,
+              builder: (context, offset, _) {
+                final progress = (offset / 48.0).clamp(0.0, 1.0);
+                final headerRow = Row(
+                  children: [
+                    // The account this list belongs to, round and leading —
+                    // a tracker's own avatar, or yours on My List.
+                    _headerAvatar(context, active),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            // 19 overflowed the moment a handle was added
+                            // next to the tracker's name.
+                            style: AppText.title.copyWith(fontSize: 15.5),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: 1),
+                          Text(
+                            subtitle,
+                            style: AppText.caption.copyWith(
+                              color: AppColors.textTertiary,
+                              fontSize: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Neuigkeiten: new chapters / episodes found by updates.
+                    if (widget.pinnedTracker == null) ...[
+                      _updatesButton(context),
+                      const SizedBox(width: 8),
+                    ],
+                    _pillIcon(
+                      _searching ? Icons.close_rounded : Icons.search_rounded,
+                      l10n.search2,
+                      _toggleSearch,
+                      active: _query.isNotEmpty,
+                    ),
+                    const SizedBox(width: 8),
+                    _libraryOptionsButton(context),
+                    if (widget.pinnedTracker == null &&
+                        hub.connected.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _pillIcon(
+                        Icons.swap_horiz_rounded,
+                        'Switch tracker',
+                        () => _openTrackerSwitch(context),
+                        active: active != null,
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                  ],
+                );
+                // Glass off: the 2.3.7 card (tinted fill, hairline, soft shadows).
+                if (!GlassPrefs.glass) {
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 24,
+                          offset: const Offset(0, 4),
+                        ),
+                        BoxShadow(
+                          color: AppColors.accent.withValues(alpha: 0.10),
+                          blurRadius: 40,
+                          spreadRadius: -8,
+                          offset: const Offset(0, 8),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Neuigkeiten: new chapters / episodes found by updates.
-                  if (widget.pinnedTracker == null) ...[
-                    _updatesButton(context),
-                    const SizedBox(width: 8),
-                  ],
-                  _pillIcon(
-                    _searching ? Icons.close_rounded : Icons.search_rounded,
-                    l10n.search2,
-                    _toggleSearch,
-                    active: _query.isNotEmpty,
-                  ),
-                  const SizedBox(width: 8),
-                  _libraryOptionsButton(context),
-                  if (widget.pinnedTracker == null &&
-                      hub.connected.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    _pillIcon(
-                      Icons.swap_horiz_rounded,
-                      'Switch tracker',
-                      () => _openTrackerSwitch(context),
-                      active: active != null,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.09),
+                          width: 0.5,
+                        ),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                      child: headerRow,
                     ),
-                  ],
-                  const SizedBox(width: 8),
-                ],
-              ),
+                  );
+                }
+                return FloatingGlassMotion(
+                  scrollProgress: progress,
+                  child: FloatingGlassPill(
+                    height: null,
+                    borderRadius: 26,
+                    padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                    scrollProgress: progress,
+                    child: headerRow,
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -777,10 +846,21 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         if (isMyList)
           MenuItemButton(
             onPressed: () async {
+              final mode = _selectedKind(context);
+              final entries = context.read<MyListCubit>().state;
+              final counts =
+                  _categoryCounts?.forEntries(entries, mode) ??
+                  const <String, int>{};
+              final categories = (_cats?.all() ?? const <ListCategory>[])
+                  .where(_categoryFitsKind(counts))
+                  .toList();
+              final profileId = _cats?.profileId ?? kDefaultProfileId;
               await Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ArrangeTabsScreen(
-                    reading: _selectedKind(context).isReading,
+                    reading: mode.isReading,
+                    categories: categories,
+                    profileId: profileId,
                   ),
                 ),
               );
@@ -1660,8 +1740,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           count: modeEntries.where((e) => e.status == st).length,
           test: (e) => e.status == st,
         ),
-      // User-made categories come after the statuses, in their own order.
-      // Long-press one to rename, delete or reorder it.
+      // User-made categories follow the statuses by default.
+      // Long-press one to rename or delete it.
       //
       // Only the ones that mean something for the kind on screen: a category
       // is not tied to a kind, so one made under Streaming used to appear
@@ -1702,7 +1782,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       );
     }
     final views = isMyList
-        ? orderLibraryTabs(builtViews, (t) => t.id)
+        ? orderLibraryTabs(
+            builtViews,
+            (t) => t.id,
+            profileId: _cats?.profileId ?? kDefaultProfileId,
+          )
         : builtViews;
     final selectedId = (_pickedTab || widget.initialStatus != null || !isMyList)
         ? _selectedTabId

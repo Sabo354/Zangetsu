@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -31,6 +33,7 @@ class TvSourcePicker extends StatelessWidget {
     this.onPick,
     this.onAutoResolve,
     this.autoSelected = false,
+    this.extraMovieRows = const [],
   });
 
   final String currentId;
@@ -47,6 +50,7 @@ class TvSourcePicker extends StatelessWidget {
   /// True when Auto Resolve is the active pick — highlights that row's check
   /// mark instead of any source row's.
   final bool autoSelected;
+  final List<({String id, String label, String? repo, String? icon})> extraMovieRows;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +69,7 @@ class TvSourcePicker extends StatelessWidget {
 
     addSection('Anime', buckets.anime);
     addSection('Movies & Series', buckets.movies);
+    addSection('Nuvio Plugins', extraMovieRows);
     addSection('NSFW', buckets.nsfw);
 
     if (rows.isEmpty) {

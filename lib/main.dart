@@ -10,7 +10,6 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +21,8 @@ import 'core/app_config.dart';
 import 'core/app_mode.dart';
 import 'core/boot_network.dart';
 import 'core/di/injector.dart';
+import 'core/ui/glass_prefs.dart';
+import 'core/ui/performance_prefs.dart';
 import 'core/ui/splash_style.dart';
 import 'core/hive/safe_box.dart';
 import 'core/discord/discord_rpc.dart';
@@ -31,6 +32,7 @@ import 'features/auth/auth_connection_screen.dart';
 import 'core/stremio/stremio_sync.dart';
 import 'core/logging/app_logger.dart';
 import 'core/logging/crash_reports.dart';
+import 'core/notify/home_in_app_messaging.dart';
 import 'core/platform/apple_tv.dart';
 import 'core/platform/android_mpv.dart';
 import 'core/platform/trusted_certificates.dart';
@@ -48,8 +50,10 @@ import 'core/playback/my_list.dart';
 import 'core/playback/history_merge.dart';
 import 'core/playback/resume_store.dart';
 import 'core/playback/watch_history.dart';
+import 'core/provider/provider_registry.dart';
 import 'core/profiles/viewer_profile.dart';
 import 'core/reading/read_history.dart';
+import 'core/repository/source_repository.dart';
 import 'core/state/active_source_cubit.dart';
 import 'core/locale/locale_controller.dart';
 import 'core/zmode/match_store.dart';
@@ -65,6 +69,8 @@ import 'core/tv/tv_viewport.dart';
 import 'features/player/in_app_mini_player.dart';
 import 'features/player/native_player_freeze.dart';
 import 'l10n/app_localizations.dart';
+import 'core/network/network_banner.dart';
+import 'core/network/network_status.dart';
 import 'core/ui/global_messenger.dart';
 import 'core/theme/theme_repaint_observer.dart';
 import 'features/auth/auth_cubit.dart';
@@ -241,6 +247,7 @@ Future<void> main() async {
       // device without Play Services) still boots — analytics just stays off.
       try {
         await Firebase.initializeApp().timeout(const Duration(seconds: 8));
+        await HomeInAppMessaging.suppressAtStartup();
         Analytics.enabled = true;
         // After initializeApp, and only if it worked — a build with no
         // google-services.json has no Firebase to report to.
@@ -322,21 +329,6 @@ Future<void> main() async {
       // Boot init failed (dead/slow network) → keep retrying in the background so
       // login + cloud sync self-heal when the network returns, no restart needed.
       if (!supabaseOk) unawaited(_retrySupabaseInit());
-      // media_kit (libmpv) has no tvOS libs — Apple TV plays via AVPlayer instead.
-      // Calling ensureInitialized here prints + throws and used to derail boot.
-      // On old Android 8 / Fire TV the native libs can also fail to load; guard
-      // those so the UI still comes up (playback may be unavailable there).
-      if (!appleTv) {
-        try {
-          final library = Platform.isAndroid
-              ? await resolveAndroidMpvLibrary()
-              : null;
-          MediaKit.ensureInitialized(libmpv: library);
-          AppLogger.instance.log('[media] Native playback library initialized');
-        } catch (e, st) {
-          AppLogger.instance.logError(e, st);
-        }
-      }
       // The splash is drawn while initDependencies() is still opening boxes,
       // so the one box it reads (which animation to play) has to be open
       // before that. Tiny local file; bounded and swallowed like everything
@@ -557,6 +549,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
   /// Maximum age of the local cloud snapshot before a launch/resume pull.
   /// This balances cross-device freshness against repeated database reads.
   static const Duration _syncFreshness = Duration(minutes: 10);
+  Timer? _resumeWork;
   static const Duration _subscriptionCheckCooldown = Duration(minutes: 15);
 
   Future<void> _collectNativeAlerts() async {
@@ -630,6 +623,20 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     sl<HomeCubit>().loadForStreamKindChange();
   }
 
+  bool? _wasOnline;
+
+  /// When the connection really returns, retry Home if it was stuck on the
+  /// offline screen. The banner for the flip itself is [NetworkBanner].
+  void _onNetworkChanged() {
+    final now = NetworkStatus.online.value;
+    final was = _wasOnline;
+    _wasOnline = now;
+    if (was == null || now == null || was == now) return;
+    if (now && sl.isRegistered<HomeCubit>() && sl<HomeCubit>().state.offline) {
+      unawaited(sl<HomeCubit>().load());
+    }
+  }
+
   /// Metadata provider changed: rows differ between AniList/MAL/TMDB/Simkl, so
   /// drop any cached streaming-kind rows and hard-reset Home.
   void _onMetadataProviderChanged() {
@@ -656,10 +663,14 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     // The UI font is baked into every AppText getter and into ThemeData, so a
     // change has to rebuild MaterialApp — same as an accent change.
     AppFontPrefs.revision.addListener(_onThemeChanged);
+    PerformancePrefs.revision.addListener(_onThemeChanged);
+    GlassPrefs.revision.addListener(_onThemeChanged);
     LocaleController.revision.addListener(_onLocaleChanged);
     ZModePrefs.revision.addListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.addListener(_onMetadataProviderChanged);
     HomeRowsPrefs.revision.addListener(_onHomeRowsChanged);
+    NetworkStatus.online.addListener(_onNetworkChanged);
+    unawaited(NetworkStatus.refresh());
     _watchBoot(_boot);
   }
 
@@ -667,10 +678,14 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
   void dispose() {
     ThemeController.revision.removeListener(_onThemeChanged);
     AppFontPrefs.revision.removeListener(_onThemeChanged);
+    PerformancePrefs.revision.removeListener(_onThemeChanged);
+    GlassPrefs.revision.removeListener(_onThemeChanged);
     LocaleController.revision.removeListener(_onLocaleChanged);
     ZModePrefs.revision.removeListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.removeListener(_onMetadataProviderChanged);
     HomeRowsPrefs.revision.removeListener(_onHomeRowsChanged);
+    _resumeWork?.cancel();
+    NetworkStatus.online.removeListener(_onNetworkChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tvShellGate.dispose();
     super.dispose();
@@ -687,8 +702,16 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       if (sl.isRegistered<AuthCubit>()) {
         unawaited(sl<AuthCubit>().revalidateIfFlagged());
       }
-      _syncOnResume();
-      unawaited(_checkSubscriptions());
+      // Let the first frames after resume draw before the cloud pulls, Hive
+      // writes and subscription checks start — they share the UI isolate, and
+      // after idle they all fire at once. Re-armed on each resume so a quick
+      // app-switch never stacks them.
+      _resumeWork?.cancel();
+      _resumeWork = Timer(const Duration(milliseconds: 1500), () {
+        _syncOnResume();
+        unawaited(_checkSubscriptions());
+        unawaited(NetworkStatus.refresh());
+      });
       // The wallpaper may have changed while we were away. No-op unless
       // Material You is on, and only rebuilds if the colours actually moved.
       ThemeController.refresh();
@@ -980,6 +1003,32 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       ),
     );
     _shellRoutePushed = true;
+    if (sl.isRegistered<AppMode>() && !sl<AppMode>().isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !sl.isRegistered<ProviderRegistry>()) return;
+        final registry = sl<ProviderRegistry>();
+        final selected = sl<ActiveSourceCubit>().state;
+        final repo = sl<SourceRepository>();
+        final readyAtStart = repo.hasSource(selected);
+        unawaited(() async {
+          try {
+            await registry.loadAll(
+              preferredSourceId: selected,
+              perEntryTimeout: const Duration(seconds: 6),
+            );
+          } catch (error, stack) {
+            AppLogger.instance.logError(error, stack);
+          }
+          // Screens opened during the warm-up saw a short source list; give
+          // them the full one. Home only reloads if its source wasn't ready.
+          if (!mounted) return;
+          sl<ActiveSourceCubit>().reapplySaved(repo.hasSource);
+          if (!readyAtStart && repo.hasSource(sl<ActiveSourceCubit>().state)) {
+            sl<HomeCubit>().load();
+          }
+        }());
+      });
+    }
     // The shell is up, so a link held since boot can finally navigate without
     // the pushReplacement above throwing its route away.
     markAppShellReady();
@@ -1028,11 +1077,17 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
           ],
         ],
         home: _buildHome(),
-        builder: (_, child) {
+        builder: (context, child) {
           final content = shellFeatures
               ? Stack(
                   children: [
                     ?child,
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: NetworkBanner(),
+                    ),
                     // TV only: "On your phone · <title>" banner while a paired
                     // phone is browsing a title. Never takes taps or focus.
                     if (sl.isRegistered<AppMode>() && sl<AppMode>().isTv)
@@ -1093,17 +1148,25 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
                 )
               : (child ?? const SizedBox.shrink());
           final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
-          return PosterCardScope(
-            child: AuthConnectionOverlay(
-              phase: _authConnectionPhase,
-              child: isTv
-                  ? TvViewport(child: content)
-                  : (Platform.isAndroid || Platform.isIOS) && shellFeatures
-                  ? InAppMiniPlayerHost(
-                      dockedPlayer: dockedPlayer,
-                      child: NativePlayerFreeze(child: content),
-                    )
-                  : content,
+          return MediaQuery(
+            // Performance mode: anything that honours reduce-motion stops.
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations:
+                  PerformancePrefs.enabled ||
+                  MediaQuery.disableAnimationsOf(context),
+            ),
+            child: PosterCardScope(
+              child: AuthConnectionOverlay(
+                phase: _authConnectionPhase,
+                child: isTv
+                    ? TvViewport(child: content)
+                    : (Platform.isAndroid || Platform.isIOS) && shellFeatures
+                    ? InAppMiniPlayerHost(
+                        dockedPlayer: dockedPlayer,
+                        child: NativePlayerFreeze(child: content),
+                      )
+                    : content,
+              ),
             ),
           );
         },

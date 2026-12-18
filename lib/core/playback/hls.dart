@@ -135,6 +135,62 @@ List<HlsAudioRendition> parseHlsAudioRenditions(
   return out;
 }
 
+/// The separate audio track a master offers for the variant at [variantUrl], or
+/// null when that variant carries its own sound (no `AUDIO` group, or a group
+/// with no `URI` — the audio is then inside the video segments).
+///
+/// [videoOnly] is true when the variant's `CODECS` names no audio codec at all,
+/// which settles that the video cannot be played without this track. A master
+/// that leaves `CODECS` out gives no such proof, so it stays false.
+({String uri, bool videoOnly})? hlsAudioForVariant(
+  String playlist,
+  String masterUrl,
+  String variantUrl,
+) {
+  final lines = playlist.split(RegExp(r'\r?\n'));
+  String? group;
+  String? codecs;
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i].trim();
+    if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+    String? uri;
+    for (var j = i + 1; j < lines.length; j++) {
+      final cand = lines[j].trim();
+      if (cand.isEmpty || cand.startsWith('#')) continue;
+      uri = cand;
+      break;
+    }
+    if (uri == null || _resolve(uri, masterUrl) != variantUrl) continue;
+    group = hlsAttr(line, 'AUDIO');
+    codecs = hlsAttr(line, 'CODECS');
+    break;
+  }
+  if (group == null || group.isEmpty) return null;
+  String? pick;
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (!line.startsWith('#EXT-X-MEDIA:')) continue;
+    if (hlsAttr(line, 'TYPE') != 'AUDIO' || hlsAttr(line, 'GROUP-ID') != group) {
+      continue;
+    }
+    final uri = hlsAttr(line, 'URI');
+    if (uri == null || uri.isEmpty) continue;
+    final resolved = _resolve(uri, masterUrl);
+    final isDefault = (hlsAttr(line, 'DEFAULT') ?? '').toUpperCase() == 'YES';
+    if (isDefault) {
+      pick = resolved;
+      break;
+    }
+    pick ??= resolved;
+  }
+  if (pick == null) return null;
+  final hasAudioCodec =
+      codecs != null &&
+      RegExp(r'mp4a|ac-3|ec-3|opus|flac|vorbis', caseSensitive: false)
+          .hasMatch(codecs);
+  return (uri: pick, videoOnly: codecs != null && !hasAudioCodec);
+}
+
 /// [playlist] rewritten to keep every video variant but only the audio
 /// rendition whose resolved URI is [keepUri]. All URIs are made absolute so the
 /// result plays from a local file. Returns null if [keepUri] isn't in there.
@@ -144,13 +200,23 @@ String? buildTrimmedMaster(String playlist, String masterUrl, String keepUri) {
   var kept = false;
   for (final raw in lines) {
     final line = raw.trim();
-    if (line.startsWith('#EXT-X-MEDIA:') && hlsAttr(line, 'TYPE') == 'AUDIO') {
-      final uri = hlsAttr(line, 'URI');
-      if (uri == null) continue;
-      final abs = _resolve(uri, masterUrl);
-      if (abs != keepUri) continue; // the 17 we never play
-      out.add(line.replaceFirst('URI="$uri"', 'URI="$abs"'));
-      kept = true;
+    if (line.startsWith('#EXT-X-MEDIA:')) {
+      if (hlsAttr(line, 'TYPE') == 'AUDIO') {
+        final uri = hlsAttr(line, 'URI');
+        if (uri == null) continue;
+        final abs = _resolve(uri, masterUrl);
+        if (abs != keepUri) continue; // the 17 we never play
+        out.add(line.replaceFirst('URI="$uri"', 'URI="$abs"'));
+        kept = true;
+      } else {
+        // Keep SUBTITLES / VIDEO / CLOSED-CAPTIONS renditions intact with
+        // absolutised URIs so file:// trimmed playlists still resolve them.
+        out.add(_absolutizeUriAttr(line, masterUrl));
+      }
+      continue;
+    }
+    if (line.startsWith('#EXT-X-I-FRAME-STREAM-INF:')) {
+      out.add(_absolutizeUriAttr(line, masterUrl));
       continue;
     }
     // A bare line after a STREAM-INF is a variant URI — absolutise it.
@@ -162,6 +228,13 @@ String? buildTrimmedMaster(String playlist, String masterUrl, String keepUri) {
   }
   if (!kept) return null;
   return out.join('\n');
+}
+
+String _absolutizeUriAttr(String line, String masterUrl) {
+  final uri = hlsAttr(line, 'URI');
+  if (uri == null || uri.isEmpty) return line;
+  final abs = _resolve(uri, masterUrl);
+  return line.replaceFirst('URI="$uri"', 'URI="$abs"');
 }
 
 /// Whether [url] names a playlist by its path. Query-aware: plenty of CDNs

@@ -57,6 +57,7 @@ import 'reader_comfort.dart';
 import '../../l10n/l10n.dart';
 import 'reader_pull_chapter.dart';
 import 'manga_page_translation_settings_sheet.dart';
+import 'paper_turn_pager.dart';
 import 'manga_translation_floating_control.dart';
 
 /// Image reader for manga chapters — the paged/webtoon counterpart of
@@ -607,9 +608,11 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   int _webtoonDecodeWidth(BuildContext context) {
     final mq = MediaQuery.of(context);
     final device = (mq.size.width * mq.devicePixelRatio).round();
+    final animating =
+        _doubleTapZoomAnimation != null && _animatedZoomTarget == null;
     return readerDecodeWidth(
       device,
-      zoomHeadroom: webtoonZoomHeadroom(_wZooming ? 1.0 : _wScale),
+      zoomHeadroom: webtoonZoomHeadroom(_wZooming || animating ? 1.0 : _wScale),
     );
   }
 
@@ -2059,7 +2062,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   void _toggleZoom(TransformationController ctrl) {
     _cancelDoubleTapZoom();
     if (ctrl.value.getMaxScaleOnAxis() > 1.01) {
-      _animateDoubleTapZoom(ctrl, Matrix4.identity());
+      _animateDoubleTapZoom(ctrl.value, Matrix4.identity(), controller: ctrl);
       return;
     }
     final pos = _lastDoubleTapPos;
@@ -2072,15 +2075,18 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         ..scaleByDouble(2.0, 2.0, 2.0, 1.0);
     }
     if (mounted && !_pagedZoomed) setState(() => _pagedZoomed = true);
-    _animateDoubleTapZoom(ctrl, target);
+    _animateDoubleTapZoom(ctrl.value, target, controller: ctrl);
   }
 
-  void _animateDoubleTapZoom(TransformationController ctrl, Matrix4 target) {
-    _animatedZoomTarget = ctrl;
-    _doubleTapZoomAnimation =
-        Matrix4Tween(begin: Matrix4.copy(ctrl.value), end: target)
-            .chain(CurveTween(curve: Curves.easeInOutCubic))
-            .animate(_doubleTapZoomController);
+  void _animateDoubleTapZoom(
+    Matrix4 begin,
+    Matrix4 end, {
+    TransformationController? controller,
+  }) {
+    _animatedZoomTarget = controller;
+    _doubleTapZoomAnimation = Matrix4Tween(begin: Matrix4.copy(begin), end: end)
+        .chain(CurveTween(curve: Curves.easeInOutCubic))
+        .animate(_doubleTapZoomController);
     _doubleTapZoomController
       ..value = 0
       ..forward();
@@ -2089,7 +2095,15 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   void _tickDoubleTapZoom() {
     final ctrl = _animatedZoomTarget;
     final animation = _doubleTapZoomAnimation;
-    if (ctrl == null || animation == null) return;
+    if (animation == null) return;
+    if (ctrl == null) {
+      final transform = animation.value;
+      if (_doubleTapZoomController.isCompleted) {
+        _doubleTapZoomAnimation = null;
+      }
+      _setWebtoonTransform(transform);
+      return;
+    }
     final tracked = _zoomControllers.values.any(
       (candidate) => identical(candidate, ctrl),
     );
@@ -2339,11 +2353,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final extra = _hasTransitionPage ? 1 : 0;
     if (spreads == null) {
       return _pagedGestureLayer(
-        PageView.builder(
-          key: const ValueKey('manga-pageview'),
+        PaperTurnPager(
+          pageViewKey: const ValueKey('manga-pageview'),
           controller: _pageController,
+          enabled: sl<ReaderPrefs>().paperPageTurn &&
+              !MediaQuery.disableAnimationsOf(context),
           reverse: direction == 'rtl',
           physics: _lockPagedScroll ? const _PagedPinchLockPhysics() : null,
+          pageCount: pages.length,
           itemCount: pages.length + extra,
           onPageChanged: _onPageChanged,
           itemBuilder: (context, index) => index >= pages.length
@@ -2647,6 +2664,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         return RawGestureDetector(
           behavior: HitTestBehavior.opaque,
           gestures: {
+            DoubleTapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  DoubleTapGestureRecognizer
+                >(() => DoubleTapGestureRecognizer(), (r) {
+                  r.onDoubleTapDown = (d) =>
+                      _lastDoubleTapPos = d.localPosition;
+                  r.onDoubleTap = () => _toggleWebtoonZoom(viewport);
+                }),
             _TwoFingerScaleRecognizer:
                 GestureRecognizerFactoryWithHandlers<_TwoFingerScaleRecognizer>(
                   () => _TwoFingerScaleRecognizer(),
@@ -2658,9 +2683,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                 ),
           },
           child: Transform(
-            transform: Matrix4.identity()
-              ..translateByDouble(_wOffset.dx, _wOffset.dy, 0, 1.0)
-              ..scaleByDouble(_wScale, _wScale, 1.0, 1.0),
+            transform: _webtoonTransform(_wScale, _wOffset),
             // Two slivers around [_anchorIndex] rather than one flat list.
             // Everything before the centre key lays out UPWARD into negative
             // offsets, so offset 0 is always the top of the anchor page and a
@@ -2830,7 +2853,45 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     });
   }
 
+  Matrix4 _webtoonTransform(double scale, Offset offset) => Matrix4.identity()
+    ..translateByDouble(offset.dx, offset.dy, 0, 1.0)
+    ..scaleByDouble(scale, scale, 1.0, 1.0);
+
+  void _setWebtoonTransform(Matrix4 transform) {
+    final translation = transform.getTranslation();
+    setState(() {
+      _wScale = transform.getMaxScaleOnAxis();
+      _wOffset = Offset(translation.x, translation.y);
+    });
+  }
+
+  void _toggleWebtoonZoom(Size viewport) {
+    if (_wZooming) return;
+    final scale = _wScale > 1.01 ? 1.0 : 2.0;
+    final point = _lastDoubleTapPos ?? viewport.center(Offset.zero);
+    final childPoint = (point - _wOffset) / _wScale;
+    final offset = _clampWebtoonOffset(
+      point - childPoint * scale,
+      viewport,
+      scale,
+    );
+    final target = _webtoonTransform(scale, offset);
+    _cancelDoubleTapZoom();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _setWebtoonTransform(target);
+      return;
+    }
+    _animateDoubleTapZoom(_webtoonTransform(_wScale, _wOffset), target);
+  }
+
+  Offset _clampWebtoonOffset(Offset offset, Size viewport, double scale) =>
+      Offset(
+        offset.dx.clamp(viewport.width * (1 - scale), 0.0),
+        offset.dy.clamp(viewport.height * (1 - scale), 0.0),
+      );
+
   void _onWebtoonScaleStart(ScaleStartDetails d) {
+    _cancelDoubleTapZoom();
     _wStartScale = _wScale;
     // The child-space point currently under the focal — held fixed for the
     // gesture so the zoom stays under the fingers and a two-finger drag pans.
@@ -2842,16 +2903,13 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final s = (_wStartScale * d.scale).clamp(1.0, 4.0);
     // Solve the translation that keeps the grabbed child point under the
     // current focal: screen = s * child + offset.
-    var t = d.localFocalPoint - _wStartFocalChild * s;
-    // Clamp so a scaled strip can't be panned past its own edges (and pins
-    // offset to zero at scale 1, where there's nothing to pan).
-    t = Offset(
-      t.dx.clamp(viewport.width * (1 - s), 0.0),
-      t.dy.clamp(viewport.height * (1 - s), 0.0),
-    );
     setState(() {
       _wScale = s;
-      _wOffset = t;
+      _wOffset = _clampWebtoonOffset(
+        d.localFocalPoint - _wStartFocalChild * s,
+        viewport,
+        s,
+      );
     });
   }
 
@@ -4265,6 +4323,16 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                                 );
                                 _syncControllersAfterDirectionChange();
                               }),
+                            ),
+                          ),
+                          readerSheetRow(
+                            icon: Icons.auto_stories_outlined,
+                            label: context.l10n.paperPageTurn,
+                            trailing: Switch(
+                              value: prefs.paperPageTurn,
+                              activeThumbColor: AppColors.accent,
+                              onChanged: (v) =>
+                                  apply(() => prefs.setPaperPageTurn(v)),
                             ),
                           ),
                           readerSheetRow(

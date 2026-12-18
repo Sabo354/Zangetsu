@@ -50,22 +50,27 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
         initialIndex: widget.openToRepos ? 1 : 0,
         child: Scaffold(
           backgroundColor: AppColors.bg,
-          appBar: AppBar(
-            title: Text(
-              widget.scopeToReading
-                  ? 'Manga & Novel providers'
-                  : context.l10n.zangetsuProviders,
-              style: AppText.barTitle,
+          appBar: floatingGlassPageAppBar(
+            AppBar(
+              title: Text(
+                widget.scopeToReading
+                    ? 'Manga & Novel providers'
+                    : context.l10n.zangetsuProviders,
+                style: AppText.barTitle,
+              ),
+              actions: [
+                FloatingGlassClusterAction(
+                  icon: Icons.add_rounded,
+                  tooltip: context.l10n.addZangetsuRepo,
+                  onPressed: () => _showAddRepoDialog(context),
+                ),
+              ],
+              bottom: sourcesTabBar([
+                context.l10n.installed,
+                context.l10n.repositories,
+                'Updates',
+              ]),
             ),
-            bottom: sourcesTabBar([
-              context.l10n.installed,
-              context.l10n.repositories,
-              'Updates',
-            ]),
-          ),
-          floatingActionButton: sourcesFab(
-            onPressed: () => _showAddRepoDialog(context),
-            label: context.l10n.addZangetsuRepo,
           ),
           body: Column(
             children: [
@@ -509,7 +514,7 @@ class _ZInstalledRow extends StatelessWidget {
             icon: const Icon(Icons.tune_rounded, size: 20),
             color: AppColors.textSecondary,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
+              SettingsContainerExpandRoute(
                 builder: (_) => SourceSettingsScreen(
                   sourceId: entry.name,
                   repoUrl: entry.originRepoUrl,

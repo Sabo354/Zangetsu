@@ -399,6 +399,30 @@ abstract class AppLocalizations {
   /// **'Filter'**
   String get filter;
 
+  /// No description provided for @bookmarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarked'**
+  String get bookmarked;
+
+  /// No description provided for @bookmarkChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark chapter'**
+  String get bookmarkChapter;
+
+  /// No description provided for @removeChapterBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove chapter bookmark'**
+  String get removeChapterBookmark;
+
+  /// No description provided for @noBookmarkedChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarked chapters'**
+  String get noBookmarkedChapters;
+
   /// No description provided for @connect.
   ///
   /// In en, this message translates to:
@@ -2229,6 +2253,12 @@ abstract class AppLocalizations {
   /// **'Fit'**
   String get fit;
 
+  /// No description provided for @paperPageTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper turn (single-page only)'**
+  String get paperPageTurn;
+
   /// No description provided for @background.
   ///
   /// In en, this message translates to:
@@ -3526,6 +3556,36 @@ abstract class AppLocalizations {
   /// **'Turn all off'**
   String get turnAllOff;
 
+  /// No description provided for @turnedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned on'**
+  String get turnedOn;
+
+  /// No description provided for @moreSources.
+  ///
+  /// In en, this message translates to:
+  /// **'More sources'**
+  String get moreSources;
+
+  /// No description provided for @findASource.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a source'**
+  String get findASource;
+
+  /// No description provided for @infoAndSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Info & search'**
+  String get infoAndSearch;
+
+  /// No description provided for @sourcesOnCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick where search looks · {on} of {total} on'**
+  String sourcesOnCount(int on, int total);
+
   /// No description provided for @extensionsUpdated.
   ///
   /// In en, this message translates to:
@@ -4089,6 +4149,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check your connection and try again.'**
   String get offlineBody;
+
+  /// No description provided for @backOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get backOnline;
+
+  /// No description provided for @noInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get noInternet;
 
   /// No description provided for @changeStatus.
   ///
@@ -10557,6 +10629,978 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloading {percent}%'**
   String ttsDownloadingPercent(int percent);
+
+  /// No description provided for @bufferSectionPrefetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefetch & pre-caching'**
+  String get bufferSectionPrefetch;
+
+  /// No description provided for @cacheNextEpisodeEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache next episode early'**
+  String get cacheNextEpisodeEarly;
+
+  /// No description provided for @cacheNextEpisodeEarlyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the next episode ready near the end of this one so it starts faster. Uses a little data.'**
+  String get cacheNextEpisodeEarlyDescription;
+
+  /// No description provided for @nextUpHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'UP NEXT · {seconds}s'**
+  String nextUpHeader(int seconds);
+
+  /// No description provided for @nextUpEpisodePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Ep {number}'**
+  String nextUpEpisodePrefix(String number);
+
+  /// No description provided for @nextEpisodeCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Episode countdown'**
+  String get nextEpisodeCountdown;
+
+  /// No description provided for @showNextEpisodePopup.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Next Episode popup'**
+  String get showNextEpisodePopup;
+
+  /// No description provided for @showNextEpisodePopupDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.'**
+  String get showNextEpisodePopupDescription;
+
+  /// No description provided for @remainingMinutesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m left'**
+  String remainingMinutesLeft(int minutes);
+
+  /// No description provided for @remainingHoursMinutesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m left'**
+  String remainingHoursMinutesLeft(int hours, int minutes);
+
+  /// No description provided for @remainingHoursLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h left'**
+  String remainingHoursLeft(int hours);
+
+  /// No description provided for @continueSeasonEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'S{season} E{episode}'**
+  String continueSeasonEpisode(int season, String episode);
+
+  /// No description provided for @seekbarStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Seekbar style'**
+  String get seekbarStyle;
+
+  /// No description provided for @seekbarStyleWavy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wavy'**
+  String get seekbarStyleWavy;
+
+  /// No description provided for @seekbarStyleNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get seekbarStyleNormal;
+
+  /// No description provided for @settingsAccountConnectivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & connectivity'**
+  String get settingsAccountConnectivity;
+
+  /// No description provided for @settingsContentMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Content & media'**
+  String get settingsContentMedia;
+
+  /// No description provided for @settingsPlaybackPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback & player'**
+  String get settingsPlaybackPlayer;
+
+  /// No description provided for @settingsPersonalisation.
+  ///
+  /// In en, this message translates to:
+  /// **'Personalisation'**
+  String get settingsPersonalisation;
+
+  /// No description provided for @settingsGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsGeneral;
+
+  /// No description provided for @settingsProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles'**
+  String get settingsProfiles;
+
+  /// No description provided for @settingsAccountName.
+  ///
+  /// In en, this message translates to:
+  /// **'Zangetsu account'**
+  String get settingsAccountName;
+
+  /// No description provided for @settingsConnectedServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected services'**
+  String get settingsConnectedServices;
+
+  /// No description provided for @settingsTvRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'TV remote'**
+  String get settingsTvRemote;
+
+  /// No description provided for @settingsPlayerAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Player appearance'**
+  String get settingsPlayerAppearance;
+
+  /// No description provided for @settingsGesturesControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Gestures & controls'**
+  String get settingsGesturesControls;
+
+  /// No description provided for @settingsPlayerEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Player engine'**
+  String get settingsPlayerEngine;
+
+  /// No description provided for @settingsMangaReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga reader'**
+  String get settingsMangaReader;
+
+  /// No description provided for @settingsNovelReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Novel reader'**
+  String get settingsNovelReader;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearance;
+
+  /// No description provided for @settingsPosterAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster appearance'**
+  String get settingsPosterAppearance;
+
+  /// No description provided for @settingsPrivacyAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & advanced'**
+  String get settingsPrivacyAdvanced;
+
+  /// No description provided for @settingsPerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get settingsPerformance;
+
+  /// No description provided for @performanceMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance mode'**
+  String get performanceMode;
+
+  /// No description provided for @performanceModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.'**
+  String get performanceModeSubtitle;
+
+  /// No description provided for @performanceModeDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Performance mode?'**
+  String get performanceModeDialogTitle;
+
+  /// No description provided for @performanceModeDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.'**
+  String get performanceModeDialogBody;
+
+  /// No description provided for @performanceModeTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get performanceModeTurnOn;
+
+  /// No description provided for @settingsAutoSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-skip'**
+  String get settingsAutoSkip;
+
+  /// No description provided for @settingsEpisodeTransitions.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode transitions'**
+  String get settingsEpisodeTransitions;
+
+  /// No description provided for @settingsContentWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Content warnings'**
+  String get settingsContentWarnings;
+
+  /// No description provided for @settingsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get settingsNetwork;
+
+  /// No description provided for @settingsDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsDiagnostics;
+
+  /// No description provided for @settingsSourcePriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Source priority'**
+  String get settingsSourcePriority;
+
+  /// No description provided for @settingsAppFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon, splash & banner'**
+  String get settingsAppFace;
+
+  /// No description provided for @settingsBackgroundColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Background colour'**
+  String get settingsBackgroundColour;
+
+  /// No description provided for @settingsAdaptiveColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive colour'**
+  String get settingsAdaptiveColour;
+
+  /// No description provided for @settingsTitleArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Title artwork'**
+  String get settingsTitleArtwork;
+
+  /// No description provided for @settingsAppFont.
+  ///
+  /// In en, this message translates to:
+  /// **'App font'**
+  String get settingsAppFont;
+
+  /// No description provided for @settingsReverseEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest episodes first'**
+  String get settingsReverseEpisodes;
+
+  /// No description provided for @settingsManageDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage downloads'**
+  String get settingsManageDownloads;
+
+  /// No description provided for @settingsManageSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage sources'**
+  String get settingsManageSources;
+
+  /// No description provided for @settingsSignInToSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to sync'**
+  String get settingsSignInToSync;
+
+  /// No description provided for @settingsProfileCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current profile'**
+  String get settingsProfileCurrent;
+
+  /// No description provided for @settingsSearchKeywords.
+  ///
+  /// In en, this message translates to:
+  /// **'preferences options configure'**
+  String get settingsSearchKeywords;
+
+  /// No description provided for @settingsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get settingsPreview;
+
+  /// No description provided for @settingsPosterShape.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster shape'**
+  String get settingsPosterShape;
+
+  /// No description provided for @settingsPortraitSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait card size'**
+  String get settingsPortraitSize;
+
+  /// No description provided for @settingsLandscapeSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape card size'**
+  String get settingsLandscapeSize;
+
+  /// No description provided for @settingsTitlePlacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Title placement'**
+  String get settingsTitlePlacement;
+
+  /// No description provided for @settingsInsideImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside image'**
+  String get settingsInsideImage;
+
+  /// No description provided for @settingsBelowImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Below image'**
+  String get settingsBelowImage;
+
+  /// No description provided for @settingsPosterLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster labels'**
+  String get settingsPosterLabels;
+
+  /// No description provided for @settingsPosterAudioLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub / dub label'**
+  String get settingsPosterAudioLabel;
+
+  /// No description provided for @settingsPosterAdultLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'18+ rating'**
+  String get settingsPosterAdultLabel;
+
+  /// No description provided for @settingsPosterProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch progress'**
+  String get settingsPosterProgress;
+
+  /// No description provided for @settingsHomeBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Home banner'**
+  String get settingsHomeBanner;
+
+  /// No description provided for @settingsNavigationStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation style'**
+  String get settingsNavigationStyle;
+
+  /// No description provided for @settingsGlassQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass quality'**
+  String get settingsGlassQuality;
+
+  /// No description provided for @settingsGlassBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur background'**
+  String get settingsGlassBlur;
+
+  /// No description provided for @settingsNavVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation bar opacity'**
+  String get settingsNavVisibility;
+
+  /// No description provided for @settingsGlassTint.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass tint'**
+  String get settingsGlassTint;
+
+  /// No description provided for @settingsSourceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources to try'**
+  String get settingsSourceLimit;
+
+  /// No description provided for @settingsUnpinSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin all sources'**
+  String get settingsUnpinSources;
+
+  /// No description provided for @settingsWatchTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch tracking'**
+  String get settingsWatchTracking;
+
+  /// No description provided for @settingsContentWarningsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show available content warnings when a movie or episode starts.'**
+  String get settingsContentWarningsDescription;
+
+  /// No description provided for @settingsCreateBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a backup'**
+  String get settingsCreateBackup;
+
+  /// No description provided for @settingsRestoreBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore a backup'**
+  String get settingsRestoreBackup;
+
+  /// No description provided for @settingsProfileAskOnLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask on launch'**
+  String get settingsProfileAskOnLaunch;
+
+  /// No description provided for @settingsAddProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Add profile'**
+  String get settingsAddProfile;
+
+  /// No description provided for @settingsEditProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get settingsEditProfile;
+
+  /// No description provided for @nuvioPluginsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nuvio Plugins'**
+  String get nuvioPluginsTitle;
+
+  /// No description provided for @nuvioBeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta'**
+  String get nuvioBeta;
+
+  /// No description provided for @nuvioEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Nuvio Plugins'**
+  String get nuvioEnable;
+
+  /// No description provided for @nuvioAddRepoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://…/manifest.json'**
+  String get nuvioAddRepoHint;
+
+  /// No description provided for @nuvioBetaBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'BETA'**
+  String get nuvioBetaBadge;
+
+  /// No description provided for @nuvioCollapseRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse repository'**
+  String get nuvioCollapseRepo;
+
+  /// No description provided for @nuvioConcurrencyDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease max concurrent plugins'**
+  String get nuvioConcurrencyDecrease;
+
+  /// No description provided for @nuvioConcurrencyIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase max concurrent plugins'**
+  String get nuvioConcurrencyIncrease;
+
+  /// No description provided for @nuvioConcurrencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit how many Nuvio plugins run simultaneously'**
+  String get nuvioConcurrencySubtitle;
+
+  /// No description provided for @nuvioConcurrencyToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Concurrent Plugins'**
+  String get nuvioConcurrencyToggle;
+
+  /// No description provided for @nuvioConfirmRemoveRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{name}\" and all of its scrapers?'**
+  String nuvioConfirmRemoveRepo(String name);
+
+  /// No description provided for @nuvioConsoleLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Console logs ({count})'**
+  String nuvioConsoleLogs(int count);
+
+  /// No description provided for @nuvioEpisodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode'**
+  String get nuvioEpisodeLabel;
+
+  /// No description provided for @nuvioExpandRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand repository'**
+  String get nuvioExpandRepo;
+
+  /// No description provided for @nuvioGlobalToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Nuvio Plugins'**
+  String get nuvioGlobalToggle;
+
+  /// No description provided for @nuvioGlobalToggleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow enabled JS scrapers during stream lookup'**
+  String get nuvioGlobalToggleSubtitle;
+
+  /// No description provided for @nuvioGroupByRepoSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group plugins by repository in Stremio Mode'**
+  String get nuvioGroupByRepoSubtitle;
+
+  /// No description provided for @nuvioGroupByRepoToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group Plugins by Repository'**
+  String get nuvioGroupByRepoToggle;
+
+  /// No description provided for @nuvioHeadersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers: {headers}'**
+  String nuvioHeadersLabel(String headers);
+
+  /// No description provided for @nuvioManifestUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifest URL'**
+  String get nuvioManifestUrlLabel;
+
+  /// No description provided for @nuvioMediaTypeTv.
+  ///
+  /// In en, this message translates to:
+  /// **'TV Series'**
+  String get nuvioMediaTypeTv;
+
+  /// No description provided for @nuvioNoConsoleLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'No console output'**
+  String get nuvioNoConsoleLogs;
+
+  /// No description provided for @nuvioNoStreamsReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'No streams returned'**
+  String get nuvioNoStreamsReturned;
+
+  /// No description provided for @nuvioPluginSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin settings'**
+  String get nuvioPluginSettings;
+
+  /// No description provided for @nuvioPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Nuvio Plugins'**
+  String get nuvioPlugins;
+
+  /// No description provided for @nuvioQualityUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get nuvioQualityUnknown;
+
+  /// No description provided for @nuvioRepoAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository added'**
+  String get nuvioRepoAdded;
+
+  /// No description provided for @nuvioRepoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No Nuvio repositories added yet.'**
+  String get nuvioRepoEmpty;
+
+  /// No description provided for @nuvioRepoEnabledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{enabled}/{total} enabled'**
+  String nuvioRepoEnabledCount(int enabled, int total);
+
+  /// No description provided for @nuvioRepoRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh failed: {error}'**
+  String nuvioRepoRefreshFailed(String error);
+
+  /// No description provided for @nuvioRepoRefreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository refreshed'**
+  String get nuvioRepoRefreshed;
+
+  /// No description provided for @nuvioReposLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'REPOSITORIES'**
+  String get nuvioReposLabel;
+
+  /// No description provided for @nuvioRunTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Run test'**
+  String get nuvioRunTest;
+
+  /// No description provided for @nuvioRunningTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get nuvioRunningTest;
+
+  /// No description provided for @nuvioScriptUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Script URL (.js)'**
+  String get nuvioScriptUrlLabel;
+
+  /// No description provided for @nuvioSelectScraper.
+  ///
+  /// In en, this message translates to:
+  /// **'Select scraper'**
+  String get nuvioSelectScraper;
+
+  /// No description provided for @nuvioSettingsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PLUGIN SETTINGS'**
+  String get nuvioSettingsLabel;
+
+  /// No description provided for @nuvioSourceModeDirectUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct .js URL'**
+  String get nuvioSourceModeDirectUrl;
+
+  /// No description provided for @nuvioSourceModeInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed scraper'**
+  String get nuvioSourceModeInstalled;
+
+  /// No description provided for @nuvioStatActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get nuvioStatActive;
+
+  /// No description provided for @nuvioStatPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugins'**
+  String get nuvioStatPlugins;
+
+  /// No description provided for @nuvioStatRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'Repos'**
+  String get nuvioStatRepos;
+
+  /// No description provided for @nuvioStreamsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} stream(s) · {ms} ms'**
+  String nuvioStreamsSummary(int count, int ms);
+
+  /// No description provided for @nuvioStremioModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Include enabled Nuvio plugins when fetching Stremio Mode links'**
+  String get nuvioStremioModeSubtitle;
+
+  /// No description provided for @nuvioStremioModeToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable in Stremio Mode'**
+  String get nuvioStremioModeToggle;
+
+  /// No description provided for @nuvioTestPlugin.
+  ///
+  /// In en, this message translates to:
+  /// **'Test plugin'**
+  String get nuvioTestPlugin;
+
+  /// No description provided for @nuvioTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out'**
+  String get nuvioTimedOut;
+
+  /// No description provided for @nuvioTmdbIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB ID'**
+  String get nuvioTmdbIdLabel;
+
+  /// No description provided for @nuvioGroupByRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Group scrapers by repository'**
+  String get nuvioGroupByRepo;
+
+  /// No description provided for @nuvioStremioMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Nuvio in Stremio links'**
+  String get nuvioStremioMode;
+
+  /// No description provided for @nuvioMaxConcurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Max concurrent plugins'**
+  String get nuvioMaxConcurrent;
+
+  /// No description provided for @nuvioRepoInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a repository URL to install its scrapers.'**
+  String get nuvioRepoInstructions;
+
+  /// No description provided for @nuvioRepositoryUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository URL'**
+  String get nuvioRepositoryUrl;
+
+  /// No description provided for @nuvioAddRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Add repository'**
+  String get nuvioAddRepository;
+
+  /// No description provided for @nuvioRemoveRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove repository?'**
+  String get nuvioRemoveRepository;
+
+  /// No description provided for @nuvioRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} and its scrapers?'**
+  String nuvioRemoveMessage(String name);
+
+  /// No description provided for @nuvioActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete the action.'**
+  String get nuvioActionFailed;
+
+  /// No description provided for @nuvioNoSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'This scraper returned no settings.'**
+  String get nuvioNoSettings;
+
+  /// No description provided for @nuvioTestScraper.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get nuvioTestScraper;
+
+  /// No description provided for @nuvioNoStreams.
+  ///
+  /// In en, this message translates to:
+  /// **'No streams found.'**
+  String get nuvioNoStreams;
+
+  /// No description provided for @nuvioTestResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Streams: {count} · Best quality: {quality}'**
+  String nuvioTestResults(int count, String quality);
+
+  /// No description provided for @nuvioScraperCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrapers: {count}'**
+  String nuvioScraperCount(int count);
+
+  /// No description provided for @nuvioDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} d ago'**
+  String nuvioDaysAgo(int count);
+
+  /// No description provided for @nuvioHoursAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h ago'**
+  String nuvioHoursAgo(int count);
+
+  /// No description provided for @nuvioMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min ago'**
+  String nuvioMinutesAgo(int count);
+
+  /// No description provided for @nuvioJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get nuvioJustNow;
+
+  /// No description provided for @nuvioScraperSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get nuvioScraperSettings;
+
+  /// No description provided for @nuvioInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid number.'**
+  String get nuvioInvalidNumber;
+
+  /// No description provided for @nuvioTesterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin tester'**
+  String get nuvioTesterTitle;
+
+  /// No description provided for @nuvioTesterLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'15-second limit'**
+  String get nuvioTesterLimit;
+
+  /// No description provided for @nuvioTesterHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers: {count}'**
+  String nuvioTesterHeaders(int count);
+
+  /// No description provided for @nuvioTvPlaybackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In Nuvio Plugins, try another scraper or check that the repository is up to date.'**
+  String get nuvioTvPlaybackHint;
+
+  /// No description provided for @sectionPlayerAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Player Appearance'**
+  String get sectionPlayerAppearance;
+
+  /// No description provided for @playerUiStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Player UI'**
+  String get playerUiStyle;
+
+  /// No description provided for @playerUiClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get playerUiClassic;
+
+  /// No description provided for @playerUiGlassDock.
+  ///
+  /// In en, this message translates to:
+  /// **'Nuvio Larp'**
+  String get playerUiGlassDock;
+
+  /// No description provided for @playerGlassBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass blur'**
+  String get playerGlassBlur;
+
+  /// No description provided for @playerGlassBlurHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to Nuvio Larp.'**
+  String get playerGlassBlurHelp;
+
+  /// No description provided for @playerGlassLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get playerGlassLive;
+
+  /// No description provided for @playerGlassEndsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends at {time}'**
+  String playerGlassEndsAt(String time);
+
+  /// No description provided for @playerGlassEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'E{episode}'**
+  String playerGlassEpisode(String episode);
 }
 
 class _AppLocalizationsDelegate

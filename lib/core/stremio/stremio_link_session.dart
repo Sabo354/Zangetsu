@@ -1,8 +1,15 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:dio/dio.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
+import '../di/injector.dart';
+import '../nuvio/nuvio_models.dart';
+import '../nuvio/nuvio_stremio_links.dart';
+import '../nuvio/nuvio_stremio_query.dart';
+import '../trailer/trailer_service.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
 
@@ -50,6 +57,8 @@ class StremioLinkSession {
     this._ref, {
     required List<StremioStream> inlineStreams,
     required this.activeLimit,
+    required bool includeNuvio,
+    StremioNuvioHints? nuvioHints,
   }) {
     final origin = _manager.byId(_ref.installationId);
     final eligible = _manager.enabled.where(
@@ -86,6 +95,10 @@ class StremioLinkSession {
       for (final group in _groups.values) {
         if (group.hasPlayable) _controller.add(group);
       }
+      if (includeNuvio && nuvioLinksAvailable) {
+        final cancel = _nuvioCancel = CancelToken();
+        unawaited(_runNuvio(cancel, nuvioHints));
+      }
       _pump();
     });
   }
@@ -95,12 +108,16 @@ class StremioLinkSession {
     StremioRef ref, {
     List<StremioStream> inlineStreams = const [],
     int activeLimit = 4,
+    bool includeNuvio = false,
+    StremioNuvioHints? nuvioHints,
   }) {
     return StremioLinkSession._(
       manager,
       ref,
       inlineStreams: inlineStreams,
       activeLimit: activeLimit,
+      includeNuvio: includeNuvio,
+      nuvioHints: nuvioHints,
     );
   }
 
@@ -114,6 +131,7 @@ class StremioLinkSession {
   final StreamController<StremioLinkGroup> _controller =
       StreamController<StremioLinkGroup>();
   final Completer<void> _done = Completer<void>();
+  CancelToken? _nuvioCancel;
   var _active = 0;
   var _disposed = false;
 
@@ -125,6 +143,11 @@ class StremioLinkSession {
   Future<void> get done => _done.future;
 
   bool isCurrent(StremioLinkChoice choice) {
+    if (isNuvioId(choice.installationId)) {
+      return !_disposed &&
+          _groups.containsKey(choice.installationId) &&
+          nuvioLinksAvailable;
+    }
     final current = _manager.byId(choice.installationId);
     return !_disposed &&
         current != null &&
@@ -136,8 +159,55 @@ class StremioLinkSession {
     if (_disposed) return;
     _disposed = true;
     _queue.clear();
+    _nuvioCancel?.cancel();
     if (!_done.isCompleted) _done.complete();
     _controller.close();
+  }
+
+  Future<void> _runNuvio(CancelToken cancel, StremioNuvioHints? hints) async {
+    try {
+      final query = await nuvioLinkQuery(_ref, hints);
+      if (query == null || cancel.isCancelled || !nuvioLinksAvailable) return;
+      await Future.wait([
+        for (final installation in nuvioLinkInstallations())
+          _runNuvioGroup(installation, query, cancel),
+      ]);
+    } finally {
+      _nuvioCancel = null;
+      _finishIfIdle();
+    }
+  }
+
+  Future<void> _runNuvioGroup(
+    StremioInstallation installation,
+    NuvioQuery query,
+    CancelToken cancel,
+  ) async {
+    _emit(StremioLinkGroup(installation: installation));
+    try {
+      final streams = await nuvioLinkStreams(
+        query,
+        cancel,
+        target: installation.id,
+      );
+      final choices = _choices(installation, streams);
+      _emit(
+        StremioLinkGroup(
+          installation: installation,
+          choices: choices,
+          state: choices.isEmpty
+              ? StremioLinkGroupState.empty
+              : StremioLinkGroupState.ready,
+        ),
+      );
+    } catch (_) {
+      _emit(
+        StremioLinkGroup(
+          installation: installation,
+          state: StremioLinkGroupState.error,
+        ),
+      );
+    }
   }
 
   void _pump() {
@@ -152,10 +222,12 @@ class StremioLinkSession {
   Future<void> _run(StremioInstallation installation) async {
     final revision = _revisions[installation.id]!;
     try {
-      final streams = await _manager.streams(
-        installation.id,
-        type: _ref.type,
-        itemId: _ref.requestId,
+      final streams = await _resolveYoutube(
+        await _manager.streams(
+          installation.id,
+          type: _ref.type,
+          itemId: _ref.requestId,
+        ),
       );
       if (_disposed) return;
       final current = _manager.byId(installation.id);
@@ -201,6 +273,38 @@ class StremioLinkSession {
       _active--;
       if (!_disposed) _pump();
     }
+  }
+
+  /// Resolves a YouTube id to a playable URL on this device. Tests replace it.
+  static Future<String?> Function(String id) youtubeUrl = (id) =>
+      sl<TrailerService>().streamUrl(id);
+
+  /// Addons like YouTube ones answer with a video id, not a URL. Turn each into
+  /// a direct stream so the rest of the pipeline treats it like any other link;
+  /// one that can't be resolved is dropped. The URL is short-lived, so this runs
+  /// fresh for every session and is never stored.
+  Future<List<StremioStream>> _resolveYoutube(
+    List<StremioStream> streams,
+  ) async {
+    final resolved = await Future.wait([
+      for (final stream in streams)
+        if (stream.kind == StremioStreamKind.youtube && stream.ytId != null)
+          youtubeUrl(stream.ytId!).then(
+            (url) => url == null
+                ? null
+                : StremioStream(
+                    kind: StremioStreamKind.direct,
+                    url: url,
+                    name: stream.name,
+                    description: stream.description,
+                    bingeGroup: stream.bingeGroup,
+                    subtitles: stream.subtitles,
+                  ),
+          )
+        else
+          Future<StremioStream?>.value(stream),
+    ]);
+    return [for (final stream in resolved) ?stream];
   }
 
   List<StremioLinkChoice> _merge(
@@ -271,6 +375,6 @@ class StremioLinkSession {
 
   void _finishIfIdle() {
     if (_disposed || _done.isCompleted) return;
-    if (_active == 0 && _queue.isEmpty) _done.complete();
+    if (_active == 0 && _queue.isEmpty && _nuvioCancel == null) _done.complete();
   }
 }

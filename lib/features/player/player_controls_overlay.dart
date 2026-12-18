@@ -22,6 +22,7 @@ class _ControlsOverlay extends StatelessWidget {
     required this.onZoom,
     required this.zoomLabel,
     required this.onPrev,
+    required this.onNext,
     required this.onSleep,
     required this.sleepActive,
     required this.decoderLabel,
@@ -31,6 +32,7 @@ class _ControlsOverlay extends StatelessWidget {
     required this.megaSkipSeconds,
     required this.onMegaSkip,
     this.onPip,
+    this.onTranslate,
     this.onMinimize,
     this.onSwitchPlayer,
     required this.ambientActive,
@@ -70,10 +72,12 @@ class _ControlsOverlay extends StatelessWidget {
   final VoidCallback onZoom;
   final String zoomLabel;
   final VoidCallback? onPrev; // null = no previous episode
+  final VoidCallback onNext; // the screen decides: Up Next card or skip
   final VoidCallback onSleep;
   final bool sleepActive;
   final String decoderLabel; // current decoder short label (HW/HW+/SW/AUTO)
   final VoidCallback onDecoder; // opens the in-player decoder picker
+  final VoidCallback? onTranslate; // null = nothing to translate yet
   final VoidCallback? onEpisodes; // null = single episode (no picker)
   final bool megaSkipEnabled; // MegaSkip pill above the seek bar
   final int megaSkipSeconds;
@@ -137,6 +141,7 @@ class _ControlsOverlay extends StatelessWidget {
     required bool ambientActive,
     required VoidCallback onAmbientToggle,
     bool animatePortraitEntrance = false,
+    VoidCallback? onFullscreen,
   }) {
     final reduced = MediaQuery.disableAnimationsOf(context);
     onInteract();
@@ -202,6 +207,15 @@ class _ControlsOverlay extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (onFullscreen != null)
+                                  _MoreRow(
+                                    icon: Icons.fullscreen,
+                                    label: ctx.l10n.openingLayoutFullscreen,
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      onFullscreen();
+                                    },
+                                  ),
                                 _MoreRow(
                                   icon: Icons.memory_rounded,
                                   label: ctx.l10n.decoderColon(decoderLabel),
@@ -426,6 +440,9 @@ class _ControlsOverlay extends StatelessWidget {
           'Sleep timer',
           onSleep,
         );
+      case 'translate':
+        if (onTranslate == null) return null;
+        return (Icons.translate_rounded, 'Translate subtitles', onTranslate!);
       case 'pip':
         if (onPip == null) return null;
         return (
@@ -496,6 +513,16 @@ class _ControlsOverlay extends StatelessWidget {
     // Movies and one-off items have nowhere to step, so they get a lone play
     // button rather than two arrows that can never do anything.
     final multiEpisode = c.episodes.length > 1;
+    // Glass style, upright: the same back/forward 10 s as the landscape dock
+    // instead of the episode arrows.
+    final glassSeek =
+        portraitMode &&
+        sl.isRegistered<PlaybackPrefs>() &&
+        sl<PlaybackPrefs>().playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+    void seek(int seconds) {
+      c.seekBy(Duration(seconds: seconds));
+      onInteract();
+    }
 
     return Stack(
       fit: StackFit.expand,
@@ -695,7 +722,14 @@ class _ControlsOverlay extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (multiEpisode) ...[
+              if (glassSeek) ...[
+                _TransportButton(
+                  icon: Icons.replay_10_rounded,
+                  label: context.l10n.rewind10Seconds,
+                  onTap: () => seek(-10),
+                ),
+                const SizedBox(width: 24),
+              ] else if (multiEpisode) ...[
                 _TransportButton(
                   icon: Icons.skip_previous_rounded,
                   label: context.l10n.previousEpisode,
@@ -751,14 +785,21 @@ class _ControlsOverlay extends StatelessWidget {
                   );
                 },
               ),
-              if (multiEpisode) ...[
+              if (glassSeek) ...[
+                const SizedBox(width: 24),
+                _TransportButton(
+                  icon: Icons.forward_10_rounded,
+                  label: context.l10n.forward10Seconds,
+                  onTap: () => seek(10),
+                ),
+              ] else if (multiEpisode) ...[
                 const SizedBox(width: 24),
                 _TransportButton(
                   icon: Icons.skip_next_rounded,
                   label: context.l10n.nextEpisode2,
                   onTap: hasNext
                       ? () {
-                          c.playNext();
+                          onNext();
                           onInteract();
                         }
                       : null,
@@ -808,6 +849,7 @@ class _ControlsOverlay extends StatelessWidget {
                           controller: c,
                           duration: d > Duration.zero ? d : duration,
                           onInteract: onInteract,
+                          hudVisible: visible,
                           // MegaSkip — manual jump-forward, riding the timestamp's
                           // line rather than a row of its own above it.
                           trailing: megaSkipEnabled

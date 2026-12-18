@@ -112,22 +112,23 @@ class _Hero extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Back chip — the same translucent circle as the top-right trailer controls
-// ([_HeroCircleButton]), mirrored at the left edge. It brings its own
-// background, so the hero needs no full-width top fade to stay readable.
-// Shared by the real app bar and the opening preview (same widget, same
-// spot) so the preview → body swap stays invisible.
+// The opening preview and loaded hero share the same back control.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DetailBackButton extends StatelessWidget {
-  const _DetailBackButton();
+  const _DetailBackButton({this.scrollProgress = 0});
+
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
-    return _HeroCircleButton(
-      icon: Icons.arrow_back_ios_new_rounded,
-      onTap: () => Navigator.of(context).maybePop(),
-      semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
+    return Center(
+      child: _HeroCircleButton(
+        icon: Icons.arrow_back_ios_new_rounded,
+        onTap: () => Navigator.of(context).maybePop(),
+        semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
+        scrollProgress: scrollProgress,
+      ),
     );
   }
 }
@@ -171,8 +172,7 @@ class _HeroTrailer extends StatefulWidget {
 class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
   // Created lazily once a stream URL resolves — never before, so a failed
   // extraction never mounts an empty/black player.
-  Player? _player;
-  VideoController? _videoController;
+  ZPlayer? _player;
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<bool>? _completedSub;
 
@@ -195,7 +195,8 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
   @override
   void initState() {
     super.initState();
-    _paused = !sl<PlaybackPrefs>().autoplayTrailer;
+    _paused =
+        !sl<PlaybackPrefs>().autoplayTrailer || PerformancePrefs.enabled;
     _resolveAndOpen();
   }
 
@@ -257,14 +258,12 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
     await _playerTeardown;
     await playerRouteTeardownBarrier.waitUntilIdle();
     if (!mounted || !_routeLifecycle.canCreatePlayer || _errored) return;
-    final player = Player();
+    final player = createZPlayer();
     final lifecycle = PlayerLifecycleGate();
     _playerLifecycle = lifecycle;
     final openToken = lifecycle.beginOpen();
-    final controller = VideoController(player);
     _player = player;
-    _videoController = controller;
-    // Mount the Video widget NOW (build renders it once _videoController != null),
+    // Mount the Video widget NOW (build renders it once _player != null),
     // so media_kit's video output/texture exists BEFORE we play. Otherwise libmpv
     // (esp. on iOS) can sit paused until a relayout/tap and the trailer never
     // auto-starts — that was the "have to tap the banner to start it" bug.
@@ -298,7 +297,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
       await lifecycle.trackOpen(openToken, () async {
         await player.setVolume(_muted ? 0 : 100);
         // Loop the single trailer media (Netflix-style).
-        await player.setPlaylistMode(PlaylistMode.single);
+        await player.setLoop(true);
         await player.open(Media(url), play: false);
       });
       if (!mounted || player != _player || !lifecycle.canContinue(openToken)) {
@@ -330,7 +329,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
   /// few seconds (YouTube throttled the 1080p stream), re-open with the light
   /// 360p muxed stream. No-op if HD started fine.
   Future<void> _fallBackIfHdStalls(
-    Player player,
+    ZPlayer player,
     PlayerLifecycleGate lifecycle,
     int openToken,
   ) async {
@@ -417,7 +416,6 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
     _completedSub?.cancel();
     _playingSub = null;
     _completedSub = null;
-    _videoController = null;
     _player = null;
     _ready = false;
     if (mounted && _routeLifecycle.canUpdateUi) setState(() {});
@@ -468,7 +466,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    final controller = _videoController;
+    final hasPlayer = _player != null;
     final topInset = MediaQuery.of(context).padding.top;
     return Stack(
       fit: StackFit.expand,
@@ -477,7 +475,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
         _Zoom(pull: widget.pull, child: widget.placeholder),
         // The native player, cover-fitted to fill the hero. Faded in once it's
         // actually playing; hidden entirely if extraction/playback errored.
-        if (controller != null && !_errored)
+        if (hasPlayer && !_errored)
           Positioned.fill(
             child: _Zoom(
               pull: widget.pull,
@@ -486,12 +484,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
                   opacity: _ready ? 1.0 : 0.0,
                   duration: const Duration(milliseconds: 350),
                   curve: Curves.easeOut,
-                  child: Video(
-                    controller: controller,
-                    controls: NoVideoControls,
-                    fit: BoxFit.cover,
-                    fill: Colors.transparent,
-                  ),
+                  child: _player!.buildVideo(fit: BoxFit.cover),
                 ),
               ),
             ),
@@ -509,7 +502,7 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
         // the status bar. Play/pause shows as soon as the player exists (so a
         // paused-start trailer can be started); mute only once it's actually
         // playing (mute is meaningless before that).
-        if (controller != null && !_errored)
+        if (hasPlayer && !_errored)
           Positioned(
             right: 14,
             top: topInset + 8,
@@ -548,13 +541,24 @@ class _HeroCircleButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.semanticLabel,
+    this.scrollProgress = 0,
   });
   final IconData icon;
   final VoidCallback onTap;
   final String? semanticLabel;
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
+    if (useMobileGlassHeader) {
+      return FloatingGlassCircleButton(
+        icon: icon,
+        tooltip: semanticLabel,
+        onPressed: onTap,
+        scrollProgress: scrollProgress,
+      );
+    }
+
     // The visible circle is 36dp, but the tap target is a full 48dp. Using an
     // opaque GestureDetector (NOT an InkWell, which defers hit-testing to its
     // painted child) so the whole 48dp square absorbs the tap — otherwise taps

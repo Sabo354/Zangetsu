@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import '../../core/nuvio/nuvio_models.dart';
 
 import 'aniyomi_sources_screen.dart';
 import 'cloudstream_sources_screen.dart';
 import 'lnreader_sources_screen.dart';
 import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
+import 'nuvio_sources_screen.dart';
 import 'zangetsu_sources_screen.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 /// Opens the Sources screen that owns [sourceId], so the user can uninstall it
 /// where uninstalling already lives.
@@ -24,6 +27,7 @@ import 'zangetsu_sources_screen.dart';
 /// Null for an id no screen owns, so a caller can hide the action rather than
 /// offer one that goes nowhere.
 Widget? manageSourceScreenFor(String sourceId) {
+  if (isNuvioId(sourceId)) return const NuvioSourcesScreen();
   if (sourceId.startsWith('cs:')) return const CloudStreamSourcesScreen();
   if (sourceId.startsWith('ani:')) return const AniyomiSourcesScreen();
   if (sourceId.startsWith('mihon:')) return const MihonSourcesScreen();
@@ -46,5 +50,5 @@ Future<void> openManageSource(BuildContext context, String sourceId) async {
   if (screen == null) return;
   await Navigator.of(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => screen));
+  ).push(SettingsContainerExpandRoute<void>(builder: (_) => screen));
 }

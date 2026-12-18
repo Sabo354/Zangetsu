@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:watch_app/core/notify/notify_sync.dart';
 import 'package:watch_app/core/notify/cs_notify.dart';
 import 'package:watch_app/core/backup/notifications_backup.dart';
@@ -22,6 +24,9 @@ import '../announce/announcement.dart';
 import '../backup/backup_cloud.dart';
 import '../logging/log_report_service.dart';
 import '../mangayomi/mangayomi_manager.dart';
+import '../nuvio/nuvio_bootstrap.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_runtime.dart';
 import '../announce/announcement_service.dart';
 import '../cache/app_image_cache.dart';
 import '../platform/apple_tv.dart';
@@ -52,6 +57,9 @@ import '../profiles/synced_profile_lock_store.dart';
 import '../profiles/profile_avatar_uploader.dart';
 import '../search/title_suggestion_service.dart';
 import '../ui/animation_prefs.dart';
+import '../ui/glass_prefs.dart';
+import '../profiles/profile_local_data.dart';
+import '../ui/performance_prefs.dart';
 import '../ui/detail_prefs.dart';
 import '../playback/parental_guide_service.dart';
 import '../playback/skip_service.dart';
@@ -69,6 +77,7 @@ import '../playback/watch_history.dart';
 import '../provider/cf_clearance_store.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/provider_downloader.dart';
+import '../provider/js_engine.dart' show jsPoolSize;
 import '../provider/provider_manager.dart';
 import '../share/open_link_service.dart';
 import '../provider/provider_registry.dart';
@@ -338,6 +347,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         }
       },
       isolateGuestData: () => sl<ViewerProfileStore>().isolateGuestData(),
+      hasLocalData: profileHasLocalData,
     ),
   );
   String currentProfileId() => sl<ViewerProfileStore>().dataProfileId;
@@ -513,6 +523,8 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await SearchHistory.init();
   sl.registerSingleton<SearchHistory>(SearchHistory());
   await AnimationPrefs.init(); // list/grid reveal toggle (phone/iOS only)
+  await PerformancePrefs.init(); // one-switch low-end mode (default off)
+  await GlassPrefs.init(); // top bar look: liquid glass (default off) + bar mode
   await DetailPrefs.init(); // episode lists open reversed when enabled
   await IncognitoMode.init(); // privacy: pause history/tracking/RPC when on
   await PinnedSources.init(); // favourite sources pinned atop the source picker
@@ -690,7 +702,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // AuthCubit is global so widgets can gate on login.
   sl.registerSingleton<AuthCubit>(AuthCubit(sl<SupabaseService>()));
 
-  final manager = ProviderManager(dio: dio);
+  final manager = ProviderManager(
+    dio: dio,
+    jsPoolSize: jsPoolSize(isTv: isTv),
+  );
   sl.registerSingleton<ProviderManager>(manager);
   final downloader = ProviderDownloader(dio: dio);
   sl.registerSingleton<ProviderDownloader>(downloader);
@@ -776,7 +791,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
             {
               'url': url,
               'method': method,
-              'headers': mergedHeaders.map((k, v) => MapEntry(k, v.toString())),
+              // Android fills in the device UA itself when none is sent and
+              // leaves a plugin's own UA alone (WebNovel serves an unparseable
+              // layout to a mobile UA). So drop OUR default UA unless the
+              // plugin set one.
+              'headers': ({
+                ...mergedHeaders,
+              }..removeWhere(
+                  (k, _) =>
+                      Platform.isAndroid &&
+                      k == 'User-Agent' &&
+                      !pluginHeaders.keys.any(
+                        (p) => p.toLowerCase() == 'user-agent',
+                      ),
+                ))
+                  .map((k, v) => MapEntry(k, v.toString())),
               'body': init['body'] is String
                   ? init['body'] as String
                   : init['body']?.toString(),
@@ -865,6 +894,16 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   sl.registerSingleton<ProviderReposRegistry>(repos);
   sl.registerSingleton<ProviderSettingsRepository>(settings);
   sl.registerSingleton<ProviderRegistry>(registry);
+  final nuvioNetwork = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 8),
+    receiveTimeout: const Duration(seconds: 8),
+    sendTimeout: const Duration(seconds: 8),
+  ));
+  final nuvioManager = NuvioManager(
+    dio: nuvioNetwork,
+    profiles: profileSources,
+    platform: isAppleTv ? 'tvos' : Platform.operatingSystem,
+  );
   sl.registerSingleton<BackupService>(
     BackupService(
       SourcesBackup(
@@ -875,9 +914,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         mihon: MihonExtensionService(),
         lnreader: lnrService,
         mangayomi: mangayomiManager,
+        nuvio: nuvioManager,
       ),
       LibraryBackup(),
-      SettingsBackup(),
+      SettingsBackup(currentUserId: currentUserId),
       notifications: NotificationsBackup(
         subscriptions: () => sl<SubscriptionStore>(),
         announcements: () => sl<AnnouncementStore>(),
@@ -886,6 +926,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         onSubscriptionsChanged: CsNotify.sync,
       ),
       stremio: () => sl<StremioBackup>(),
+      nuvio: nuvioManager,
+      nuvioSettingsLayout: (script, uid, settings) =>
+          sl<NuvioRuntime>().settingsLayout(
+            code: script,
+            scraperUid: uid,
+            settings: settings,
+          ),
       authorize: () => (sl<ProfileLockStore>() as SyncedProfileLockStore)
           .requireBackupAccess(),
     ),
@@ -913,65 +960,6 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // legacy `bundled://` entries left by older installs, then load the
   // repo-installed providers persisted from previous launches.
   await registry.purgeBundled();
-  // Load repo-installed JS providers into the runtime. Bounded so a provider
-  // whose JS HANGS (flutter_js can deadlock) can't trap the splash — the
-  // reported "stuck on the splash for minutes":
-  //   • per-entry cap → one bad source is skipped, never fatal to the rest;
-  //   • total cap → if the whole step is still running (e.g. a runtime
-  //     deadlock), boot NOW and let the rest finish in the BACKGROUND, then
-  //     restore the saved active source + refresh Home so their content shows
-  //     without a relaunch.
-  // Normal boots load in ~1-2s, well under both caps, so this is a no-op there.
-  void onProviderLoadFinished() {
-    void apply() {
-      if (sl.isRegistered<ActiveSourceCubit>()) {
-        sl<ActiveSourceCubit>().reapplySaved(
-          (id) => manager.installedIds.contains(id),
-        );
-      }
-      // Metadata home on TV loads from AniList/TMDB — no JS providers needed.
-      // Reloading here after a slow background loadAll only blocks toggles.
-      if (!isTv &&
-          sl.isRegistered<HomeCubit>() &&
-          sl.isRegistered<SourceRepository>() &&
-          sl<SourceRepository>().hasSource(sl<ActiveSourceCubit>().state)) {
-        sl<HomeCubit>().load();
-      }
-    }
-
-    apply();
-  }
-
-  Future<void> loadProviders() async {
-    final providerLoad = registry.loadAll(
-      perEntryTimeout: const Duration(seconds: 6),
-    );
-    providerLoad.whenComplete(onProviderLoadFinished);
-    await providerLoad.timeout(
-      const Duration(seconds: 8),
-      onTimeout: () {
-        debugPrint(
-          '[boot] provider load exceeded 8s — booting now; '
-          'remaining providers finish in the background',
-        );
-        return const <String>[];
-      },
-    );
-  }
-
-  // Phone: load every enabled provider during splash (same as always). TV:
-  // skip loadAll — metadata Home/search never touch JS, and hanging sources
-  // (miruro, uhdmovies, …) freeze the isolate for their timeout each.
-  // Playback still loads a source on demand via ensureRuntimeLoaded.
-  if (!isTv) {
-    await loadProviders();
-  } else {
-    debugPrint(
-      '[boot] TV detected — skipping loadAll; '
-      'providers load on demand via ensureRuntimeLoaded',
-    );
-  }
-
   // Push every saved per-provider settings row into the runtime so the
   // first provider call sees the user's choices. Strip the repoUrl prefix
   // off the composite key → sourceId.
@@ -1118,26 +1106,28 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
 
   // Global cubit so any widget can read/write the active source id and
   // descendants can react via BlocBuilder/BlocListener. Persists the pick to a
-  // Hive box and restores it on launch, validated against the providers that
-  // actually loaded (so a removed/disabled source falls back to allanime).
+  // Hive box and restores it on launch. On phones, installed JS sources
+  // can be selected before their runtime has loaded.
   await ActiveSourceCubit.init();
   sl.registerSingleton<ActiveSourceCubit>(
     ActiveSourceCubit(
       box: Hive.box(ActiveSourceCubit.boxName),
-      // Valid ids = JS providers + LNReader novel sources (both load on the
-      // boot path — lnrManager.installedSources is synchronous). CloudStream,
-      // Aniyomi and Mihon load off the boot path, so a saved `cs:`/`ani:`/
-      // `mihon:` active source is restored a moment later via reapplySaved
-      // rather than being in this initial set. lnr had neither, so a saved
-      // novel source fell back to allanime on every restart — include it here.
+      // CloudStream, Aniyomi and Mihon can restore the saved pick later via
+      // reapplySaved as their extensions register.
       valid: {
-        ...manager.installedIds,
+        if (!isTv)
+          for (final entry in registry.getAllInstalled())
+            if (entry.enabled) entry.name,
         ...csManager.all.map((p) => p.sourceId),
         ...lnrManager.installedSources.map((s) => s.id),
         ...mangayomiManager.all.map((p) => p.sourceId),
       },
     ),
   );
+
+  sl<ActiveSourceCubit>().onRestored = () {
+    if (sl.isRegistered<HomeCubit>()) sl<HomeCubit>().load();
+  };
 
   // App-wide content mode (anime/manga/novel), persisted, with a separate
   // remembered active source per mode so switching modes never disturbs the
@@ -1148,8 +1138,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
 
   // Configured addon URLs stay in secure storage on this device.
+  // Plain-http addons (home server, LAN) are allowed, same as http streams.
   final stremioManager = StremioManager(
     profiles: sl.isRegistered<ProfileSources>() ? sl<ProfileSources>() : null,
+    allowHttp: true,
   );
   await stremioManager.init();
   await stremioManager.ensureDefaultMetadata();
@@ -1205,15 +1197,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ),
   );
 
+  await registerNuvioDependencies(
+    sl, manager: nuvioManager, network: nuvioNetwork, catalogue: dio,
+  );
+
   // Z Mode: the catalogue router and its metadata side. Off by default;
   // registering it costs nothing but makes the toggle instant.
   await registerZangetsuMode(sl);
 
-  // TV never started loadAll above. Reapply the saved active source once the
-  // shell is up (CloudStream/Aniyomi may still land later via their microtasks).
+  // TV loads JS providers on demand. Reapply any source already available
+  // when its shell opens.
   if (isTv) {
     _deferredAppleTvBoot = () async {
-      onProviderLoadFinished();
+      sl<ActiveSourceCubit>().reapplySaved(
+        (id) => manager.installedIds.contains(id),
+      );
     };
     tvosProvidersReady = true;
   }
@@ -1294,10 +1292,15 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // init() is guarded: if the native side is absent (non-Android, test) the
   // controller stays in CastState.unavailable and never throws.
   sl.registerSingleton<CastController>(CastController());
-  try {
-    await sl<CastController>().init();
-  } catch (_) {
-    // Native side missing or init failed — state already defaults to unavailable.
+  // The TV plays in its own native player, which has no cast button, so it
+  // skips starting Google Cast: that start ran on the main thread and cost
+  // about half a second of every TV launch.
+  if (!sl<AppMode>().isTv) {
+    try {
+      await sl<CastController>().init();
+    } catch (_) {
+      // Native side missing or init failed — state already defaults to unavailable.
+    }
   }
 
   // On-device HTTP proxy that lets the Chromecast play header-locked streams
@@ -1344,4 +1347,5 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       debugPrint('[cloudstream] deferred load failed (non-fatal): $e\n$st');
     }
   });
+  refreshNuvioAfterBoot(nuvioManager);
 }

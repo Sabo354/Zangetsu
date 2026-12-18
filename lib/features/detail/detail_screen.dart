@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+import '../../core/ui/performance_prefs.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -7,14 +9,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cue/cue.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform, TargetPlatform;
+    show ValueListenable, defaultTargetPlatform, TargetPlatform, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart' as preview;
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import '../player/engine/z_types.dart' show Media;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -27,8 +28,11 @@ import 'letterbox_detector.dart';
 import '../../core/ui/backdrop_focus.dart';
 import '../../core/ui/image_fade.dart';
 import '../../core/ui/detail_prefs.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/poster_palette.dart';
 import '../../core/ui/mobile_hero_art.dart';
+import '../player/engine/z_player.dart';
+import '../player/engine/z_player_factory.dart';
 import '../../core/ui/tmdb_hero_banner.dart';
 import '../../core/metadata/synopsis.dart';
 import '../../core/models/film.dart';
@@ -78,7 +82,6 @@ import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart';
 import '../../core/models/media_detail.dart';
 import 'chapter_meta.dart';
-import '../../core/tv/tv_episode_range_chips.dart';
 import 'episode_filter.dart';
 import '../player/player_lifecycle.dart';
 import 'trailer_route_lifecycle.dart';
@@ -126,8 +129,9 @@ import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/trailer/trailer_service.dart';
-import '../../core/tv/tv_back_button.dart';
+import '../../core/tv/tv_art.dart';
 import '../../core/tv/tv_focusable.dart';
+import '../../core/tv/tv_smooth_scroll.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/source_matcher.dart';
@@ -160,6 +164,7 @@ part 'detail_tabs.dart';
 part 'detail_skeleton.dart';
 
 part 'detail_screen_tv.dart';
+part 'detail_screen_tv_layout.dart';
 
 Future<void> _changeEpisodeVersion(
   BuildContext context,
@@ -727,8 +732,13 @@ class _DetailViewState extends State<_DetailView>
     super.initState();
     _tint.addListener(_onTintChanged);
     ThemeController.revision.addListener(_onThemeRevision);
-    _loadLogo();
-    _loadTmdbBanner();
+    // The TV page looks up its own logo and a screen-sized backdrop. Running
+    // these too made a TV decode the 4K TMDB original it never shows: about
+    // two seconds of stalled frames and 33 MB of memory per title.
+    if (!sl<AppMode>().isTv) {
+      _loadLogo();
+      _loadTmdbBanner();
+    }
     _schedulePlayerWarmup();
     // Discord Rich Presence: "Looking at <title>" while this detail is open.
     // Phone remote: tell the paired TV which title the phone is looking at,
@@ -934,6 +944,14 @@ class _DetailViewState extends State<_DetailView>
   // ── Scroll-driven app-bar title fade. PRESERVED EFFECT — reads the outer
   // NestedScrollView offset (Sozo Read's pattern). The title fades in as the
   // hero scrolls past and STAYS in while the body scrolls. ──────────────────
+  double get _headerScrollProgress {
+    if (!_scrollController.hasClients) return 0;
+    const fadeDistance = 64.0;
+    final collapseOffset = _heroHeight - kToolbarHeight;
+    return (1 - (collapseOffset - _scrollController.offset) / fadeDistance)
+        .clamp(0.0, 1.0);
+  }
+
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final shouldShow =
@@ -1382,6 +1400,9 @@ class _DetailViewState extends State<_DetailView>
                       ? context.l10n.external
                       : prefs.externalPlayerLabel)),
       isWatched: markedDone(ep),
+      chapterBookmarked: detail.type == ProviderType.manga
+          ? read.isBookmarked(readSource, readShowId, ep.id)
+          : null,
       tracksToServices: hub.anyConnected,
       // Metadata titles only, and only when there is something to survey: a
       // source-backed title already IS one source, and a row that opens an
@@ -1393,6 +1414,14 @@ class _DetailViewState extends State<_DetailView>
     if (action == null || !mounted) return;
 
     switch (action) {
+      case EpisodeAction.toggleBookmark:
+        await read.setBookmarked(
+          readSource,
+          readShowId,
+          ep.id,
+          bookmarked: !read.isBookmarked(readSource, readShowId, ep.id),
+        );
+        if (mounted) setState(() {});
       case EpisodeAction.pickPlayer:
         final choice = await showEpisodePlayerSheet(
           context,
@@ -1588,6 +1617,13 @@ class _DetailViewState extends State<_DetailView>
         manager: manager,
         ref: ref,
         title: title,
+        nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
+          tmdbId: detail.tmdbId, imdbId: detail.imdbId, malId: detail.malId,
+          isTv: detail.tmdbIsTv ? true : null,
+          season: episodes[index].season,
+          episode: seasonEpisodeOf(episodes, episodes[index]) ?? episodes[index].number?.toInt(),
+          title: detail.title,
+        ) : null,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
       );
@@ -1791,9 +1827,13 @@ class _DetailViewState extends State<_DetailView>
     // Live channels have no mirrors to choose between.
     // Once a server is remembered for this title the sheet steps aside and the
     // player re-picks it; Play mirror (long-press) is how you choose again.
+    // Chapters open in the reader: there are no links to choose between.
+    final reads =
+        detail.type == ProviderType.novel || detail.type == ProviderType.manga;
     final askFirst =
         sl<PlaybackPrefs>().chooseLinkFirst &&
         !detail.isLive &&
+        !reads &&
         sl<TitlePrefsStore>().sourceLabel(
               widget.item.sourceId,
               widget.item.url,
@@ -1802,6 +1842,7 @@ class _DetailViewState extends State<_DetailView>
     // Stremio has its own links sheet (above); a remembered Stremio link falls
     // through here, and must go straight to the player, not this sheet.
     if (!toTv &&
+        !reads &&
         widget.item.sourceId != stremioSourceId &&
         initialSource == null &&
         index >= 0 &&
@@ -3006,6 +3047,7 @@ class _DetailViewState extends State<_DetailView>
           // Only a catalogue title has another source to fall back on.
           onSwitchSource: ZmodeIds.isZ(item.url) ? _switchSource : null,
           isReading: isReading,
+          canBookmarkChapters: detail.type == ProviderType.manga,
           filmMeta: _filmMeta(detail),
           filmTitle: detail.title,
           hasScheduledVideos: detail.hasScheduledVideos,
@@ -3031,13 +3073,19 @@ class _DetailViewState extends State<_DetailView>
                 // pushed down with it, so the whole page stretches.
                 expandedHeight: _heroHeight + pull,
                 pinned: true,
-                // iOS-style chip with its own background (no top fade needed).
-                // Padded to sit 14px off the edge, mirroring the top-right
-                // trailer controls.
                 leadingWidth: 62,
-                leading: const Padding(
-                  padding: EdgeInsets.only(left: 14),
-                  child: _DetailBackButton(),
+                leading: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 14),
+                  child: AnimatedBuilder(
+                    animation: _scrollController,
+                    builder: (context, _) {
+                      final progress = _headerScrollProgress;
+                      return FloatingGlassMotion(
+                        scrollProgress: progress,
+                        child: _DetailBackButton(scrollProgress: progress),
+                      );
+                    },
+                  ),
                 ),
                 // Opaque while adaptive colour is on, painted in the same wash as the
                 // body, so the pinned bar hides scrolled content instead of letting
@@ -3123,6 +3171,20 @@ class _DetailViewState extends State<_DetailView>
                         Positioned.fill(
                           child: _HeroFade(
                             tint: ThemeController.adaptiveColour ? _tint : null,
+                          ),
+                        ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: AnimatedBuilder(
+                            animation: _scrollController,
+                            builder: (context, _) => FloatingGlassTopScrim(
+                              scrollProgress: _headerScrollProgress,
+                              color: ThemeController.adaptiveColour
+                                  ? (_tint.value ?? AppColors.bg)
+                                  : AppColors.bg,
+                            ),
                           ),
                         ),
                         // Title and genres on the banner. They fade away as the

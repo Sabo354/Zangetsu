@@ -1,4 +1,7 @@
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import java.io.FileInputStream
 
 plugins {
@@ -102,10 +105,9 @@ android {
             )
             // Extract native libs to the device's lib dir (extractNativeLibs=true).
             // The modern default (false = libs stay uncompressed inside the APK)
-            // makes media_kit's libmpv.so lookup fail on some devices (old Android
-            // 8, Fire TV) → "Cannot find libmpv.so" → media_kit never initialises
-            // → boot black-screen + gray video. Extracting makes the lib reliably
-            // findable on every device. Costs a little on-device storage; zero
+            // makes the libmpv.so lookup fail on some devices (old Android 8,
+            // Fire TV) → "Cannot find libmpv.so" → no video. Extracting makes the
+            // lib reliably findable on every device. Costs a little on-device storage; zero
             // functional change on devices that already worked.
             useLegacyPackaging = true
         }
@@ -225,10 +227,74 @@ configurations.configureEach {
     }
 }
 
+// nextlib (ExoPlayer's FFmpeg audio decoders) ships FFmpeg 6 as libavcodec.so,
+// libavutil.so, libswresample.so, libswscale.so. The spyou_mpv plugin ships FFmpeg 8
+// under the very same names, and Android can load only one library per name. So the
+// nextlib copy is given its own names. Each new name is exactly as long as the old
+// one, so this is a plain byte replacement of the name strings inside the files
+// (library names and the dependency list inside libmedia3ext.so), nothing is
+// re-laid-out. Done at build time from the upstream artifact: no binaries in git.
+val nextlibRenames = mapOf(
+    "libavcodec.so" to "libnxcodec.so",
+    "libavutil.so" to "libnxutil.so",
+    "libswresample.so" to "libnxresample.so",
+    "libswscale.so" to "libnxscale.so",
+)
+val patchedNextlib = layout.buildDirectory.file("nextlib-renamed/nextlib-media3ext-renamed.aar")
+val patchNextlib = tasks.register("patchNextlibLibNames") {
+    val original = configurations.detachedConfiguration(
+        dependencies.create("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0@aar"),
+    )
+    inputs.files(original)
+    outputs.file(patchedNextlib)
+    doLast {
+        fun patch(bytes: ByteArray): ByteArray {
+            var out = bytes
+            for ((old, new) in nextlibRenames) {
+                require(old.length == new.length)
+                val from = old.toByteArray()
+                val to = new.toByteArray()
+                var i = 0
+                while (i <= out.size - from.size) {
+                    var hit = true
+                    for (j in from.indices) if (out[i + j] != from[j]) { hit = false; break }
+                    if (hit) { System.arraycopy(to, 0, out, i, to.size); i += from.size } else i++
+                }
+            }
+            return out
+        }
+        val target = patchedNextlib.get().asFile
+        target.parentFile.mkdirs()
+        ZipFile(original.singleFile).use { zin ->
+            ZipOutputStream(target.outputStream()).use { zout ->
+                for (entry in zin.entries()) {
+                    var name = entry.name
+                    var data = zin.getInputStream(entry).readBytes()
+                    if (name.startsWith("jni/") && name.endsWith(".so")) {
+                        data = patch(data)
+                        val file = name.substringAfterLast('/')
+                        nextlibRenames[file]?.let { name = name.removeSuffix(file) + it }
+                    }
+                    zout.putNextEntry(ZipEntry(name))
+                    zout.write(data)
+                    zout.closeEntry()
+                }
+            }
+        }
+    }
+}
+
 // ── CloudStream extension support (feature/extra) ─────────────────────────────
 // Bundles the CloudStream runtime so .cs3 plugins can be DexClassLoaded against
 // it. GPL-3.0 — see docs/cloudstream-integration-spec.md §7.
 dependencies {
+    implementation("com.google.firebase:firebase-inappmessaging-display:22.0.3")
+    constraints {
+        implementation("com.google.firebase:protolite-well-known-types:19.0.0") {
+            because("18.0.1 duplicates DescriptorProtos from CloudStream's protobuf-javalite")
+        }
+    }
+
     // Phone remote QR pairing scanner (Apache-2.0, see NOTICE.md).
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
@@ -286,7 +352,11 @@ dependencies {
     // Cloudflare Turnstile parity with Mihon: setUserAgent() uses WebSettingsCompat
     // to set Sec-CH-UA client-hint metadata matching the spoofed UA, so the hints
     // don't contradict it and flag the WebView as a bot.
-    implementation("androidx.webkit:webkit:1.11.0")
+    // 1.16.0+, not 1.11.0: newer extensions' Turnstile helper calls
+    // WebViewProviderBoundaryInterface.getJavaScriptWorld, which only exists from
+    // webkit 1.16.0. On 1.11 it died with NoSuchMethodError and every CosmicScans
+    // page image came out blank.
+    implementation("androidx.webkit:webkit:1.16.0")
     implementation("com.google.android.material:material:1.12.0")
     // SAF DocumentFile — used to check if a content:// download still exists.
     // RoundedPolygon/Morph from Material 3 Expressive shapes, used by the native
@@ -358,6 +428,12 @@ dependencies {
     // stable across all 3.x, so the plugin (built vs 3.5.0) runs fine against 3.2.x.
     // runtimeOnly: only the dex-loaded plugin uses Ktor, never our own Kotlin.
     runtimeOnly("io.ktor:ktor-http:3.2.3")
+    // Mihon/keiyoushi extensions (synchrony, Mangasusu, Komiktap, ...) import
+    // app.cash.quickjs.QuickJs and expect the HOST to provide it. We shipped none, so
+    // they died with ClassNotFoundException and took the app with them. runtimeOnly:
+    // only the dex-loaded extensions use it. Native libquickjs.so does not clash with
+    // the libfastdev_quickjs_runtime.so we already ship.
+    runtimeOnly("app.cash.quickjs:quickjs-android:0.9.2")
     // androidx.preference backs ConfigurableAnimeSource.setupPreferenceScreen (the
     // PreferenceScreen typealias). Present transitively at runtime; declared here so
     // it's also on the compile classpath. Same version already resolved.
@@ -398,7 +474,8 @@ dependencies {
     // when the user opts into software decoding (default off, like CloudStream —
     // whose own code disables it on TV by default "because of crashes"). Never
     // touches the phone player or the Flutter platform-view player.
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
+    // Local copy with the FFmpeg libs renamed, see patchNextlib above.
+    implementation(files(patchedNextlib).builtBy(patchNextlib))
 }
 
 // google-services.json is gitignored (see android/.gitignore). Dart already

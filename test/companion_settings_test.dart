@@ -88,6 +88,9 @@ void main() {
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         textScaler: TextScaler.linear(textScale),
+        // Long names scroll in a loop; with animations off they rest, so
+        // pumpAndSettle can finish.
+        disableAnimations: true,
         padding: insets,
         viewPadding: insets,
       ),
@@ -194,8 +197,10 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
+    // Continue on phone left the shortcut row when TV player control came
+    // back (#210).
+    expect(find.byTooltip('Continue on phone'), findsNothing);
     for (final label in [
-      'Continue on phone',
       'Episodes',
       'Sources',
       'Quality',
@@ -206,14 +211,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(label));
     }
-    expect(actions, [
-      'phone',
-      'episodes',
-      'sources',
-      'quality',
-      'audio',
-      'subtitles',
-    ]);
+    expect(actions, ['episodes', 'sources', 'quality', 'audio', 'subtitles']);
     expect(find.byTooltip('Playback options'), findsNothing);
   });
   testWidgets('render remote preview using the app font', (tester) async {

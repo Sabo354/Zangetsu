@@ -24,6 +24,7 @@ import '../../core/discord/discord_presence.dart';
 import '../../core/share/share_link.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
+import '../../core/models/episode_title.dart' show episodeNumberInt;
 import '../../core/models/video_source.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/title_prefs.dart';
@@ -46,6 +47,7 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/tracker/simkl_playback_session.dart';
 import '../../core/ui/global_messenger.dart';
 import 'subtitle_font_service.dart';
+import 'next_up_helpers.dart';
 import 'player_controls_config.dart';
 import 'player_engine_fallback.dart';
 import 'player_lifecycle.dart';
@@ -57,6 +59,7 @@ import 'player_screen.dart'
 import 'subtitle_style.dart';
 import 'watch_page_info.dart';
 import 'in_app_mini_player.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../l10n/l10n.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf;
 
@@ -238,6 +241,22 @@ Future<Subtitle?> autoDownloadedPhoneSubtitle({
   );
 }
 
+/// What the native early start needs for [pick], or null when it can't help:
+/// nothing picked, not a plain web link, torrent, or protected content.
+@visibleForTesting
+Map<String, dynamic>? nextEpisodePrecacheRequest(VideoSource? pick) {
+  if (pick == null || pick.isDrm || pick.container == SourceContainer.torrent) {
+    return null;
+  }
+  final scheme = Uri.tryParse(pick.url)?.scheme;
+  if (scheme != 'http' && scheme != 'https') return null;
+  return <String, dynamic>{
+    'url': pick.url,
+    'headers': pick.headers ?? const <String, String>{},
+    'mimeType': ?phoneMimeFor(pick),
+  };
+}
+
 Map<String, dynamic> phoneSourceMap(VideoSource source, int index) {
   return <String, dynamic>{
     'label': phoneMirrorLabel(source, index),
@@ -288,11 +307,21 @@ Map<String, dynamic> phonePlayerArgs({
   required bool autoResume,
   required bool keepScreenOn,
   required bool autoplayNext,
+  bool showNextEpisodePopup = true,
+  int nextEpisodeCountdownSeconds = PlaybackPrefs.nextEpisodeCountdownDefault,
   required int seekSeconds,
   bool isMovie = false,
   bool stremioSubtitles = false,
   bool autoPlayerFallback = false,
   bool ambientPlayer = true,
+  bool ambientLandscape = false,
+  String defaultAspect = 'fit',
+  String seekbarStyle = PlaybackPrefs.seekbarStyleNormal,
+  String playerUiStyle = PlaybackPrefs.playerUiClassic,
+  String playerGlassBlur = PlaybackPrefs.playerGlassAuto,
+  bool glassTitleLogo = false,
+  List<String>? glassEpisodeLabels,
+  Map<String, String>? glassStrings,
   bool megaSkip = true,
   int megaSkipSeconds = 85,
   String? subtitleFontPath,
@@ -307,13 +336,32 @@ Map<String, dynamic> phonePlayerArgs({
   String? showDescription,
   List<String>? availableCategories,
   String category = 'sub',
+  List<String>? episodeThumbs,
+  List<int>? episodeNumbers,
+  List<String>? episodeCleanTitles,
+  Map<String, int>? nextUpColors,
+  Map<String, String>? nextUpStrings,
   int sessionId = 0,
 }) {
   final mime = source == null ? null : phoneMimeFor(source);
+  final uiStyle = PlaybackPrefs.normalizePlayerUiStyle(playerUiStyle);
   return <String, dynamic>{
+    'playerUiStyle': uiStyle,
+    'playerGlassBlur': PlaybackPrefs.normalizePlayerGlassBlur(playerGlassBlur),
+    if (uiStyle == PlaybackPrefs.playerUiGlassDock) ...{
+      'glassTitleLogo': glassTitleLogo,
+      'glassLogoHeaders': ?(glassTitleLogo
+          ? playbackArtworkHeaders(loadingLogo, cover, coverHeaders)
+          : null),
+      'glassEpisodeLabels': ?glassEpisodeLabels,
+      'glassStrings': ?glassStrings,
+    },
     if (stremioSubtitles) 'stremioSubtitles': true,
     if (autoPlayerFallback) 'autoPlayerFallback': true,
     'ambientPlayer': ambientPlayer,
+    'ambientLandscape': ambientLandscape,
+    'defaultAspect': defaultAspect,
+    'seekbarStyle': PlaybackPrefs.normalizeSeekbarStyle(seekbarStyle),
     // No url: the Activity opens on its loading screen and asks Dart for the
     // episode over the channel, so the user never waits on a blank route.
     if (source != null) ...{
@@ -345,6 +393,11 @@ Map<String, dynamic> phonePlayerArgs({
     'autoPip': autoPip,
     'inAppMiniPlayer': inAppMiniPlayer,
     'autoplayNext': autoplayNext,
+    'showNextEpisodePopup': showNextEpisodePopup,
+    'nextEpisodeCountdownSeconds': nextEpisodeCountdownSeconds.clamp(
+      PlaybackPrefs.nextEpisodeCountdownMin,
+      PlaybackPrefs.nextEpisodeCountdownMax,
+    ),
     'seekSeconds': seekSeconds,
     'megaSkip': megaSkip,
     'megaSkipSeconds': megaSkipSeconds.clamp(
@@ -376,6 +429,11 @@ Map<String, dynamic> phonePlayerArgs({
     'showDescription': ?showDescription,
     'availableCategories': availableCategories ?? const <String>[],
     'category': category,
+    'episodeThumbs': ?episodeThumbs,
+    'episodeNumbers': ?episodeNumbers,
+    'episodeCleanTitles': ?episodeCleanTitles,
+    'nextUpColors': ?nextUpColors,
+    'nextUpStrings': ?nextUpStrings,
     'sessionId': sessionId,
   };
 }
@@ -527,6 +585,9 @@ Future<bool> launchPhonePlayback({
     forceInitialResume: forceInitialResume,
     onDocked: onDocked,
     onMinimizing: onMinimizing,
+    glassL10n: nextUpL10nFor(context),
+    nextUpPalette: nextUpPaletteFor(context),
+    nextUpStrings: nextUpStringsMap(nextUpL10nFor(context)),
   );
 }
 
@@ -535,7 +596,34 @@ Future<bool> launchPhonePlayback({
 /// Resolution and persistence stay in Dart; the Activity is only a player.
 /// Only one player is on screen at a time, so plain statics hold the session.
 class PhoneNativePlayer {
+  static String _glassEpisodeLabel(AppLocalizations l10n, Episode episode, int index) {
+    final season = episode.season;
+    final number = seasonEpisodeOf(_episodes, episode) ?? episodeNumberInt(episode);
+    final ordinal = number == null
+        ? ''
+        : season == null
+        ? l10n.playerGlassEpisode('$number')
+        : l10n.continueSeasonEpisode(season, '$number');
+    final title = cleanNextEpisodeTitleText(
+      episode: episode,
+      index: index,
+      showTitle: _showTitle,
+    );
+    return [ordinal, title].where((piece) => piece.isNotEmpty).join(' • ');
+  }
+
   static const _ch = MethodChannel('zangetsu/phone_player');
+
+  static Future<bool> supportsGlassBlur() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('glassBlurSupported') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
   static ({Widget content, VoidCallback restore})? Function()? _onDocked;
 
   /// The player started (true) or gave up (false) shrinking into the mini
@@ -706,6 +794,9 @@ class PhoneNativePlayer {
     bool forceInitialResume = false,
     ({Widget content, VoidCallback restore})? Function()? onDocked,
     void Function(bool reveal)? onMinimizing,
+    AppLocalizations? glassL10n,
+    NextUpThemePalette? nextUpPalette,
+    Map<String, String>? nextUpStrings,
   }) async {
     if (startIndex < 0 || startIndex >= episodes.length) return false;
     await closeDockedPlayback();
@@ -781,6 +872,25 @@ class PhoneNativePlayer {
           onEngineFallback != null &&
           prefs.autoPlayerFallback,
       ambientPlayer: prefs.ambientPlayer,
+      ambientLandscape: prefs.ambientLandscape,
+      defaultAspect: prefs.defaultAspect,
+      seekbarStyle: prefs.seekbarStyle,
+      playerUiStyle: prefs.playerUiStyle,
+      playerGlassBlur: prefs.playerGlassBlur,
+      glassTitleLogo: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+          ThemeController.titleLogo,
+      glassEpisodeLabels: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+              !_isMovie && glassL10n != null
+          ? [
+              for (var i = 0; i < _episodes.length; i++)
+                _glassEpisodeLabel(glassL10n, _episodes[i], i),
+            ]
+          : null,
+      glassStrings: glassL10n == null ? null : {
+        'endsAt': glassL10n.playerGlassEndsAt('%1\$s'),
+        'rewind': glassL10n.rewind10Seconds,
+        'forward': glassL10n.forward10Seconds,
+      },
       startIndex: startIndex,
       accentColor: AppColors.accent.toARGB32(),
       softwareDecoding: prefs.videoDecoder == 'sw',
@@ -814,6 +924,8 @@ class PhoneNativePlayer {
       autoResume: prefs.autoResume,
       keepScreenOn: prefs.keepScreenOn,
       autoplayNext: prefs.autoplayNext,
+      showNextEpisodePopup: prefs.showNextEpisodePopup,
+      nextEpisodeCountdownSeconds: prefs.nextEpisodeCountdownSeconds,
       seekSeconds: prefs.seekSeconds,
       megaSkip: prefs.megaSkip,
       megaSkipSeconds: prefs.megaSkipSeconds,
@@ -861,6 +973,35 @@ class PhoneNativePlayer {
       showDescription: _showDescription,
       availableCategories: _availableCategories,
       category: _category,
+      // Only for the Up Next card, and the show cover is not repeated per
+      // episode (the player falls back to it), so a long series stays small.
+      episodeThumbs: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (final e in _episodes)
+                (e.thumbnail?.trim().isNotEmpty ?? false)
+                    ? e.thumbnail!.trim()
+                    : '',
+            ],
+      episodeNumbers: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (var i = 0; i < _episodes.length; i++)
+                episodeNumberInt(_episodes[i]) ?? (i + 1),
+            ],
+      episodeCleanTitles: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (var i = 0; i < _episodes.length; i++)
+                cleanNextEpisodeTitleText(
+                  episode: _episodes[i],
+                  index: i,
+                  showTitle: _showTitle,
+                ),
+            ],
+      nextUpColors: (nextUpPalette ?? NextUpThemePalette.defaults())
+          .toNativeMap(),
+      nextUpStrings: nextUpStrings,
       sessionId: _sessionId,
     );
 
@@ -1895,6 +2036,13 @@ class PhoneNativePlayer {
               (args?['positionMs'] as num?)?.toInt() ?? payload['positionMs'];
           return payload;
         }
+      case 'setAmbientLandscape':
+        {
+          final value = _callArgs(call)?['value'] as bool?;
+          if (value == null) return null;
+          await sl<PlaybackPrefs>().setAmbientLandscape(value);
+          return null;
+        }
       case 'setAutoplayNext':
         {
           final value = _callArgs(call)?['value'] as bool?;
@@ -1928,6 +2076,9 @@ class PhoneNativePlayer {
         final args = _callArgs(call);
         _syncSimkl(args);
         _pushDiscordPresence(args);
+        return null;
+      case 'preheatNext':
+        _prefetchNext((_callArgs(call)?['index'] as num?)?.toInt() ?? -1);
         return null;
       case 'saveProgress':
         final args = _callArgs(call);
@@ -2195,12 +2346,48 @@ class PhoneNativePlayer {
         position < duration * 0.85) {
       return;
     }
+    _prefetchNext(index);
+  }
+
+  /// Resolves the next episode's links ahead of time, once per episode. Runs
+  /// near the end of an episode and when the viewer taps Next.
+  static void _prefetchNext(int index) {
+    if (_peek ||
+        _closed?.isCompleted != false ||
+        index < 0 ||
+        index + 1 >= _episodes.length) {
+      return;
+    }
     if (!_prefetchedEpisodes.add((index, _category))) return;
+    final next = _episodes[index + 1];
+    final session = _sessionId;
     unawaited(
-      _resolveSources(
-        _episodes[index + 1],
-      ).catchError((_) => const <VideoSource>[]),
+      _resolveSources(next)
+          .catchError((_) => const <VideoSource>[])
+          .then((sources) => _warmNextEpisode(sources, next, session)),
     );
+  }
+
+  /// Optional early start: once the next episode's links are in, hand the link
+  /// Play will pick (same picker) to the native side to download its first
+  /// bytes. Off unless the user turned it on; never changes the choice.
+  static Future<void> _warmNextEpisode(
+    List<VideoSource> sources,
+    Episode next,
+    int session,
+  ) async {
+    try {
+      if (sources.isEmpty ||
+          session != _sessionId ||
+          _closed?.isCompleted != false ||
+          !sl<PlaybackPrefs>().cacheNextEpisodeEarly) {
+        return;
+      }
+      final request = nextEpisodePrecacheRequest(_pickSource(sources, next));
+      if (request != null) await _ch.invokeMethod('precacheNext', request);
+    } catch (_) {
+      // Best effort: Play resolves and starts exactly as it would without this.
+    }
   }
 
   static int _indexOfSource(List<VideoSource> sources, VideoSource target) {

@@ -150,6 +150,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String get filter => 'Filtre';
 
   @override
+  String get bookmarked => 'Bookmarked';
+
+  @override
+  String get bookmarkChapter => 'Bookmark chapter';
+
+  @override
+  String get removeChapterBookmark => 'Remove chapter bookmark';
+
+  @override
+  String get noBookmarkedChapters => 'No bookmarked chapters';
+
+  @override
   String get connect => 'Bağlan';
 
   @override
@@ -1159,6 +1171,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get fit => 'Sığdır';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'Arka plan';
 
   @override
@@ -1851,6 +1866,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String get turnAllOff => 'Tümünü kapat';
 
   @override
+  String get turnedOn => 'Turned on';
+
+  @override
+  String get moreSources => 'More sources';
+
+  @override
+  String get findASource => 'Find a source';
+
+  @override
+  String get infoAndSearch => 'Info & search';
+
+  @override
+  String sourcesOnCount(int on, int total) {
+    return 'Pick where search looks · $on of $total on';
+  }
+
+  @override
   String get extensionsUpdated => 'Uzantılar güncellendi';
 
   @override
@@ -2139,6 +2171,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get offlineBody => 'Bağlantını denetle ve tekrar dene.';
+
+  @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
 
   @override
   String get changeStatus => 'Durumu değiştir';
@@ -6080,5 +6118,544 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
+  }
+
+  @override
+  String get bufferSectionPrefetch => 'Ön getirme ve ön önbellekleme';
+
+  @override
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return 'SIRADAKİ · ${seconds}sn';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return 'Bölüm $number';
+  }
+
+  @override
+  String get nextEpisodeCountdown => 'Sonraki Bölüm geri sayımı';
+
+  @override
+  String get showNextEpisodePopup => 'Sonraki Bölüm açılır penceresini göster';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return '$minutes dk kaldı';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return '$hours sa $minutes dk kaldı';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return '$hours sa kaldı';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return 'S$season B$episode';
+  }
+
+  @override
+  String get seekbarStyle => 'Arama çubuğu stili';
+
+  @override
+  String get seekbarStyleWavy => 'Dalgalı';
+
+  @override
+  String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get settingsAccountConnectivity => 'Hesap ve bağlantılar';
+
+  @override
+  String get settingsContentMedia => 'İçerik ve medya';
+
+  @override
+  String get settingsPlaybackPlayer => 'Oynatma ve oynatıcı';
+
+  @override
+  String get settingsPersonalisation => 'Kişiselleştirme';
+
+  @override
+  String get settingsGeneral => 'Genel';
+
+  @override
+  String get settingsProfiles => 'Profiller';
+
+  @override
+  String get settingsAccountName => 'Zangetsu hesabı';
+
+  @override
+  String get settingsConnectedServices => 'Bağlı hizmetler';
+
+  @override
+  String get settingsTvRemote => 'TV kumandası';
+
+  @override
+  String get settingsPlayerAppearance => 'Oynatıcı görünümü';
+
+  @override
+  String get settingsGesturesControls => 'Hareketler ve denetimler';
+
+  @override
+  String get settingsPlayerEngine => 'Oynatma motoru';
+
+  @override
+  String get settingsMangaReader => 'Manga okuyucu';
+
+  @override
+  String get settingsNovelReader => 'Roman okuyucu';
+
+  @override
+  String get settingsAppearance => 'Görünüm';
+
+  @override
+  String get settingsPosterAppearance => 'Poster görünümü';
+
+  @override
+  String get settingsPrivacyAdvanced => 'Gizlilik ve gelişmiş ayarlar';
+
+  @override
+  String get settingsPerformance => 'Performance';
+
+  @override
+  String get performanceMode => 'Performance mode';
+
+  @override
+  String get performanceModeSubtitle =>
+      'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.';
+
+  @override
+  String get performanceModeDialogTitle => 'Turn on Performance mode?';
+
+  @override
+  String get performanceModeDialogBody =>
+      'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.';
+
+  @override
+  String get performanceModeTurnOn => 'Turn on';
+
+  @override
+  String get settingsAutoSkip => 'Otomatik atlama';
+
+  @override
+  String get settingsEpisodeTransitions => 'Bölüm geçişleri';
+
+  @override
+  String get settingsContentWarnings => 'İçerik uyarıları';
+
+  @override
+  String get settingsNetwork => 'Ağ';
+
+  @override
+  String get settingsDiagnostics => 'Tanılama';
+
+  @override
+  String get settingsSourcePriority => 'Kaynak önceliği';
+
+  @override
+  String get settingsAppFace => 'Simge, açılış ekranı ve afiş';
+
+  @override
+  String get settingsBackgroundColour => 'Arka plan rengi';
+
+  @override
+  String get settingsAdaptiveColour => 'Uyarlanabilir renk';
+
+  @override
+  String get settingsTitleArtwork => 'Başlık logosu';
+
+  @override
+  String get settingsAppFont => 'Uygulama yazı tipi';
+
+  @override
+  String get settingsReverseEpisodes => 'En yeni bölümler önce';
+
+  @override
+  String get settingsManageDownloads => 'İndirmeleri yönet';
+
+  @override
+  String get settingsManageSources => 'Kaynakları yönet';
+
+  @override
+  String get settingsSignInToSync => 'Eşitlemek için giriş yap';
+
+  @override
+  String get settingsProfileCurrent => 'Geçerli profil';
+
+  @override
+  String get settingsSearchKeywords => 'tercihler seçenekler yapılandırma';
+
+  @override
+  String get settingsPreview => 'Önizleme';
+
+  @override
+  String get settingsPosterShape => 'Poster biçimi';
+
+  @override
+  String get settingsPortraitSize => 'Dikey kart boyutu';
+
+  @override
+  String get settingsLandscapeSize => 'Yatay kart boyutu';
+
+  @override
+  String get settingsTitlePlacement => 'Başlık konumu';
+
+  @override
+  String get settingsInsideImage => 'Görselin içinde';
+
+  @override
+  String get settingsBelowImage => 'Görselin altında';
+
+  @override
+  String get settingsPosterLabels => 'Poster etiketleri';
+
+  @override
+  String get settingsPosterAudioLabel => 'Altyazı ve dublaj etiketi';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ derecelendirmesi';
+
+  @override
+  String get settingsPosterProgress => 'İzleme ilerlemesi';
+
+  @override
+  String get settingsHomeBanner => 'Ana sayfa afişi';
+
+  @override
+  String get settingsNavigationStyle => 'Gezinme stili';
+
+  @override
+  String get settingsGlassQuality => 'Cam efekti kalitesi';
+
+  @override
+  String get settingsGlassBlur => 'Arka planı bulanıklaştır';
+
+  @override
+  String get settingsNavVisibility => 'Gezinme çubuğu opaklığı';
+
+  @override
+  String get settingsGlassTint => 'Cam tonu';
+
+  @override
+  String get settingsSourceLimit => 'Denenecek kaynaklar';
+
+  @override
+  String get settingsUnpinSources => 'Tüm kaynakların sabitlemesini kaldır';
+
+  @override
+  String get settingsWatchTracking => 'İzleme takibi';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'Film veya bölüm başlarken mevcut içerik uyarılarını göster.';
+
+  @override
+  String get settingsCreateBackup => 'Yedek oluştur';
+
+  @override
+  String get settingsRestoreBackup => 'Yedeği geri yükle';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'Başlangıçta sor';
+
+  @override
+  String get settingsAddProfile => 'Profil ekle';
+
+  @override
+  String get settingsEditProfile => 'Profili düzenle';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Beta';
+
+  @override
+  String get nuvioEnable => 'Nuvio Plugins’i etkinleştir';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Depoyu daralt';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Maks. eşzamanlı eklentiyi azalt';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Maks. eşzamanlı eklentiyi artır';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Aynı anda çalışacak Nuvio eklentisi sayısını sınırla';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Maks. Eşzamanlı Eklenti';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '\"$name\" ve tüm kazıyıcıları kaldırılsın mı?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Konsol günlükleri ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Bölüm';
+
+  @override
+  String get nuvioExpandRepo => 'Depoyu genişlet';
+
+  @override
+  String get nuvioGlobalToggle => 'Nuvio Eklentilerini Etkinleştir';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Akış araması sırasında etkin JS kazıyıcılara izin ver';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Eklentileri Stremio Modunda depoya göre grupla';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Eklentileri Depoya Göre Grupla';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Üstbilgiler: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'Manifest URL\'si';
+
+  @override
+  String get nuvioMediaTypeTv => 'Dizi';
+
+  @override
+  String get nuvioNoConsoleLogs => 'Konsol çıktısı yok';
+
+  @override
+  String get nuvioNoStreamsReturned => 'Hiç akış döndürülmedi';
+
+  @override
+  String get nuvioPluginSettings => 'Eklenti ayarları';
+
+  @override
+  String get nuvioPlugins => 'Nuvio Eklentileri';
+
+  @override
+  String get nuvioQualityUnknown => 'Oto';
+
+  @override
+  String get nuvioRepoAdded => 'Depo eklendi';
+
+  @override
+  String get nuvioRepoEmpty => 'Henüz Nuvio deposu eklenmedi.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total etkin';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Yenileme başarısız: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Depo yenilendi';
+
+  @override
+  String get nuvioReposLabel => 'DEPOLAR';
+
+  @override
+  String get nuvioRunTest => 'Testi çalıştır';
+
+  @override
+  String get nuvioRunningTest => 'Çalışıyor…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'Betik URL\'si (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Kazıyıcı seçin';
+
+  @override
+  String get nuvioSettingsLabel => 'EKLENTİ AYARLARI';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'Doğrudan .js URL\'si';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Yüklü kazıyıcı';
+
+  @override
+  String get nuvioStatActive => 'Etkin';
+
+  @override
+  String get nuvioStatPlugins => 'Eklentiler';
+
+  @override
+  String get nuvioStatRepos => 'Depolar';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count akış · $ms ms';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Stremio Modu bağlantıları alınırken etkin Nuvio eklentilerini dahil et';
+
+  @override
+  String get nuvioStremioModeToggle => 'Stremio Modunda Etkinleştir';
+
+  @override
+  String get nuvioTestPlugin => 'Eklentiyi test et';
+
+  @override
+  String get nuvioTimedOut => 'Zaman aşımı';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB Kimliği';
+
+  @override
+  String get nuvioGroupByRepo => 'Scraper\'ları depoya göre grupla';
+
+  @override
+  String get nuvioStremioMode => 'Stremio bağlantılarında Nuvio\'yu göster';
+
+  @override
+  String get nuvioMaxConcurrent => 'Maks. eşzamanlı eklenti';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Kazıyıcıları yüklemek için depo URL’sini yapıştırın.';
+
+  @override
+  String get nuvioRepositoryUrl => 'Depo URL’si';
+
+  @override
+  String get nuvioAddRepository => 'Depo ekle';
+
+  @override
+  String get nuvioRemoveRepository => 'Depo kaldırılsın mı?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '$name ve kazıyıcıları kaldırılsın mı?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'İşlem tamamlanamadı.';
+
+  @override
+  String get nuvioNoSettings => 'Bu kazıyıcı ayar döndürmedi.';
+
+  @override
+  String get nuvioTestScraper => 'Test et';
+
+  @override
+  String get nuvioNoStreams => 'Akış bulunamadı.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Akış: $count · En iyi kalite: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Kazıyıcı: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count gün önce';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count saat önce';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count dk. önce';
+  }
+
+  @override
+  String get nuvioJustNow => 'Az önce';
+
+  @override
+  String get nuvioScraperSettings => 'Ayarlar';
+
+  @override
+  String get nuvioInvalidNumber => 'Geçerli bir sayı girin.';
+
+  @override
+  String get nuvioTesterTitle => 'Eklenti test aracı';
+
+  @override
+  String get nuvioTesterLimit => '15 saniye sınırı';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'Üst bilgiler: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'Nuvio Plugins içinde başka bir kazıyıcı deneyin veya deponun güncel olduğunu kontrol edin.';
+
+  @override
+  String get sectionPlayerAppearance => 'Oynatıcı görünümü';
+
+  @override
+  String get playerUiStyle => 'Oynatıcı arayüzü';
+
+  @override
+  String get playerUiClassic => 'Klasik';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Cam bulanıklığı';
+
+  @override
+  String get playerGlassBlurHelp => 'Nuvio Larp için geçerlidir.';
+
+  @override
+  String get playerGlassLive => 'Canlı';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Bitiş saati $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'B$episode';
   }
 }

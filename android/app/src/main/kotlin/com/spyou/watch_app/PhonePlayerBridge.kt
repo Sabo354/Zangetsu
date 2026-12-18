@@ -76,6 +76,7 @@ object PhonePlayerBridge {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
+                "glassBlurSupported" -> result.success(PlayerGlassDevice.supportsLiveBlur(activity))
                 "launch" -> launch(activity, call, result)
                 "dockShown" -> {
                     // The app's mini player is on screen: the native card can leave.
@@ -87,6 +88,15 @@ object PhonePlayerBridge {
                     val session = call.argument<Number>("sessionId")?.toLong()
                     val owner = PhonePlayerActivity.active?.takeIf { it.sessionId == session }
                     result.success(owner?.dockCommand(call.method) == true)
+                }
+                // Early start for the next episode (off unless the user turned it on;
+                // Dart only calls this then). Best effort, never an error.
+                "precacheNext" -> {
+                    val url = call.argument<String>("url")
+                    val headers = (call.argument<Map<*, *>>("headers") ?: emptyMap<Any, Any>())
+                        .entries.associate { it.key.toString() to it.value.toString() }
+                    if (!url.isNullOrEmpty()) NextEpisodePrecache.start(activity.applicationContext, url, headers, call.argument<String>("mimeType"))
+                    result.success(true)
                 }
                 "cacheInfo", "clearPlaybackCache" -> Thread({
                     try {
@@ -281,6 +291,10 @@ object PhonePlayerBridge {
                 call.argument<Boolean>("autoPlayerFallback") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED,
                 call.argument<Boolean>("ambientPlayer") ?: true)
+            i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_LANDSCAPE,
+                call.argument<Boolean>("ambientLandscape") ?: false)
+            i.putExtra(PhonePlayerIntent.EXTRA_DEFAULT_ASPECT,
+                call.argument<String>("defaultAspect") ?: "fit")
             call.argument<Map<String, Any?>>("controlLayout")?.let {
                 i.putExtra(PhonePlayerIntent.EXTRA_CONTROLS, org.json.JSONObject(it).toString())
             }
@@ -366,6 +380,30 @@ object PhonePlayerBridge {
                 PhonePlayerIntent.EXTRA_AUTOPLAY_NEXT,
                 call.argument<Boolean>("autoplayNext") ?: true,
             )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_SHOW_NEXT_POPUP,
+                call.argument<Boolean>("showNextEpisodePopup") ?: true,
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS,
+                (call.argument<Number>("nextEpisodeCountdownSeconds")?.toInt() ?: 6).coerceIn(3, 30),
+            )
+            call.argument<List<String>>("episodeThumbs")
+                ?.let { i.putExtra(PhonePlayerIntent.EXTRA_EP_THUMBS, it.toTypedArray()) }
+            call.argument<List<Number>>("episodeNumbers")
+                ?.let { nums -> i.putExtra(PhonePlayerIntent.EXTRA_EP_NUMBERS, nums.map { it.toInt() }.toIntArray()) }
+            call.argument<List<String>>("episodeCleanTitles")
+                ?.let { i.putExtra(PhonePlayerIntent.EXTRA_EP_CLEAN_TITLES, it.toTypedArray()) }
+            call.argument<Map<String, Any?>>("nextUpColors")?.let { colors ->
+                val bundle = android.os.Bundle()
+                for ((k, v) in colors) if (v is Number) bundle.putInt(k, v.toInt())
+                i.putExtra(PhonePlayerIntent.EXTRA_NEXT_UP_COLORS, bundle)
+            }
+            call.argument<Map<String, Any?>>("nextUpStrings")?.let { strings ->
+                val bundle = android.os.Bundle()
+                for ((k, v) in strings) if (v is String) bundle.putString(k, v)
+                i.putExtra(PhonePlayerIntent.EXTRA_NEXT_UP_STRINGS, bundle)
+            }
             i.putExtra(PhonePlayerIntent.EXTRA_MEGA_SKIP, call.argument<Boolean>("megaSkip") ?: true)
             i.putExtra(PhonePlayerIntent.EXTRA_MEGA_SKIP_SECONDS,
                 (call.argument<Number>("megaSkipSeconds") ?: 85).toInt().coerceIn(5, 180))
@@ -443,6 +481,33 @@ object PhonePlayerBridge {
                 PhonePlayerIntent.EXTRA_ORIENTATION,
                 call.argument<String>("playerOrientation") ?: "landscape",
             )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_SEEKBAR_STYLE,
+                call.argument<String>("seekbarStyle") ?: "normal",
+            )
+            val playerUiStyle = PhonePlayerIntent.normalizePlayerUiStyle(
+                call.argument<Any>(PhonePlayerIntent.EXTRA_PLAYER_UI_STYLE),
+            )
+            i.putExtra(PhonePlayerIntent.EXTRA_PLAYER_UI_STYLE, playerUiStyle)
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_PLAYER_GLASS_BLUR,
+                PhonePlayerIntent.normalizePlayerGlassBlur(
+                    call.argument<Any>(PhonePlayerIntent.EXTRA_PLAYER_GLASS_BLUR),
+                ),
+            )
+            if (playerUiStyle == "glass_dock") {
+                val showLogo = call.argument<Boolean>(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO) ?: false
+                i.putExtra(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO, showLogo)
+                if (showLogo) {
+                    val headers = call.argument<Map<String, String>>(PhonePlayerIntent.EXTRA_GLASS_LOGO_HEADERS)
+                    i.putExtra(PhonePlayerIntent.EXTRA_GLASS_LOGO_HEADERS, PhonePlayerIntent.headersToArray(headers))
+                }
+                call.argument<List<String>>(PhonePlayerIntent.EXTRA_GLASS_EPISODE_LABELS)?.let {
+                    i.putExtra(PhonePlayerIntent.EXTRA_GLASS_EPISODE_LABELS, it.toTypedArray())
+                }
+                val strings = call.argument<Map<String, String>>(PhonePlayerIntent.EXTRA_GLASS_STRINGS)
+                i.putExtra(PhonePlayerIntent.EXTRA_GLASS_STRINGS, PhonePlayerIntent.headersToArray(strings))
+            }
             i.putExtra(PhonePlayerIntent.EXTRA_PORTRAIT_VIDEO_EDGE_TO_EDGE,
                 call.argument<Boolean>("portraitVideoEdgeToEdge") ?: false)
             call.argument<String>("showDescription")

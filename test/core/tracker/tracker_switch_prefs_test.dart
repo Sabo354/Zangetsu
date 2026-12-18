@@ -16,29 +16,29 @@ void main() {
   });
 
   test('selection is optional before storage is initialized', () async {
-    expect(TrackerSwitchPrefs.lastTracker(), isNull);
-    await TrackerSwitchPrefs.saveLastTracker('AniList');
-    expect(TrackerSwitchPrefs.lastTracker(), isNull);
+    expect(TrackerSwitchPrefs.lastTracker(reading: false), isNull);
+    await TrackerSwitchPrefs.saveLastTracker('AniList', reading: false);
+    expect(TrackerSwitchPrefs.lastTracker(reading: false), isNull);
   });
 
   test(
     'selection survives reopening and choosing Zangetsu List clears it',
     () async {
       await TrackerSwitchPrefs.init();
-      await TrackerSwitchPrefs.saveLastTracker('AniList');
+      await TrackerSwitchPrefs.saveLastTracker('AniList', reading: false);
       await Hive.close();
       await TrackerSwitchPrefs.init();
-      expect(TrackerSwitchPrefs.lastTracker(), 'AniList');
-      await TrackerSwitchPrefs.saveLastTracker(null);
+      expect(TrackerSwitchPrefs.lastTracker(reading: false), 'AniList');
+      await TrackerSwitchPrefs.saveLastTracker(null, reading: false);
       await Hive.close();
       await TrackerSwitchPrefs.init();
-      expect(TrackerSwitchPrefs.lastTracker(), isNull);
+      expect(TrackerSwitchPrefs.lastTracker(reading: false), isNull);
     },
   );
 
   test('malformed saved selection falls back to the own list', () async {
     await TrackerSwitchPrefs.init();
     await Hive.box(TrackerSwitchPrefs.boxName).put('lastTracker', 42);
-    expect(TrackerSwitchPrefs.lastTracker(), isNull);
+    expect(TrackerSwitchPrefs.lastTracker(reading: false), isNull);
   });
 }

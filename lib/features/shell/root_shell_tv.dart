@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/my_list.dart';
+import '../../core/tv/low_end_device.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/playback/series_groups.dart';
 import '../../core/playback/watch_history.dart';
@@ -72,6 +73,7 @@ enum _AvatarAction { changeProfile, logOut }
 
 const int _kRailItemCount = 6;
 const int _kMyListRailItem = 2;
+const int _kSettingsRailItem = 5;
 
 List<_RailItem> _railItems(BuildContext context) {
   final l = context.l10n;
@@ -112,6 +114,13 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// delay the splash overlay from clearing.
   final Set<int> _mountedPages = {0};
   bool _navOpen = false; // visible ⇔ focus is in the rail zone
+
+  /// Freezes the page into one picture while the menu is open on low-end
+  /// TVs, so the menu slide redraws a single image instead of the whole page.
+  final SnapshotController _pageSnapshot = SnapshotController();
+
+  /// Tells the pages whether the side menu is open without rebuilding them.
+  final ValueNotifier<bool> _menuOpen = ValueNotifier<bool>(false);
   List<Widget>? _cachedPages;
   String? _cachedPageContext;
   DateTime? _lastBackPress;
@@ -135,6 +144,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Low-end TV boxes have under 2 GB of RAM: the shared 80 MB image cache
+    // was close to a tenth of it and Android killed the app while in use.
+    if (LowEndDevice.isLowEnd) {
+      PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
+    }
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.addListener(_onProfileChanged);
       sl<ViewerProfileStore>().contextRevision.addListener(
@@ -322,6 +336,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// open reliably wherever focus lands.
   void _openRailOnLeft() {
     final pf = FocusManager.instance.primaryFocus;
+    // A Settings sub-page is not a top-level page: Back leads out of it, and
+    // only the main Settings page reaches the side menu.
+    if (_index == _kSettingsRailItem && shellBackIntercepted.value) {
+      pf?.focusInDirection(TraversalDirection.left);
+      return;
+    }
     final r = pf?.rect;
     if (r == null) {
       _openRail();
@@ -338,7 +358,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       }
     }
     if (hasLeftInRow) {
-      pf?.focusInDirection(TraversalDirection.left);
+      // The node found to the left may not be reachable (off screen, or
+      // outside the page's own focus scope). If no move was made, this was
+      // the row's left edge after all. Use the call's result: the focus
+      // change itself only lands a microtask later.
+      final moved = pf?.focusInDirection(TraversalDirection.left) ?? false;
+      if (!moved) _openRail();
     } else {
       _openRail();
     }
@@ -375,6 +400,8 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       );
     }
     _searchFocusSignal.dispose();
+    _pageSnapshot.dispose();
+    _menuOpen.dispose();
     _railScope.dispose();
     _contentScope.dispose();
     for (final n in _navNodes) {
@@ -490,20 +517,30 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       focusNode: _navNodes[i],
       variant: TvFocusVariant.none,
       semanticLabel: item.label,
+      // Open the page on OK's release. Opening on the press moved focus to the
+      // page's first item while OK was still down, and that item (My List
+      // card, Settings row) took the release as its own press: it played the
+      // last show or opened a settings page.
+      waitForKeyUp: true,
       onTap: () => _onItemSelected(i),
+      // A soft rounded pill behind the focused entry (and a
+      // fainter one behind the current page) while the drawer is open.
       builder: (focused) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        height: 58,
+        height: 50,
+        margin: const EdgeInsets.only(left: 8, right: 14, top: 4, bottom: 4),
         decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: focused ? Colors.white : Colors.transparent,
-              width: 3,
-            ),
-          ),
+          color: !_navOpen
+              ? Colors.transparent
+              : focused
+              ? Colors.white.withValues(alpha: 0.16)
+              : selected
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(25),
         ),
         child: AnimatedScale(
           scale: focused ? 1.06 : 1,
@@ -515,7 +552,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
           child: Row(
             children: [
               SizedBox(
-                width: _kNavCollapsed - 3,
+                width: _kNavCollapsed - 8,
                 child: Image.asset(
                   'assets/icons/lucide/${item.iconAsset}.png',
                   excludeFromSemantics: true,
@@ -676,25 +713,57 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
     },
   );
 
-  /// TV navigation stays laid out while hidden so LEFT can restore focus.
-  Widget _railColumn() => SafeArea(
-    child: Center(
-      child: SingleChildScrollView(
-        child: Column(
-          key: const ValueKey('tv-nav-group'),
+  /// The Zangetsu mark and name at the top of the open drawer. Hidden while
+  /// the rail is icons.
+  Widget _railLogo() => Padding(
+    padding: const EdgeInsets.only(left: _kRailHPad, top: 28),
+    child: _dockLabel(
+      ExcludeSemantics(
+        child: Row(
+          key: const ValueKey('tv-nav-logo'),
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
-              child: _avatarBlock(),
+            Image.asset('assets/icon/logo_mark.png', width: 34, height: 34),
+            const SizedBox(width: 10),
+            const Text(
+              'Zangetsu',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
             ),
-            const SizedBox(height: 18),
-            for (var i = 0; i < _kRailItemCount; i++)
-              _navItem(i, _railItems(context)[i]),
           ],
         ),
       ),
+    ),
+  );
+
+  /// TV navigation stays laid out while hidden so LEFT can restore focus.
+  Widget _railColumn() => SafeArea(
+    child: Stack(
+      children: [
+        Positioned(top: 0, left: 0, right: 0, child: _railLogo()),
+        Center(
+          child: SingleChildScrollView(
+            child: Column(
+              key: const ValueKey('tv-nav-group'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
+                  child: _avatarBlock(),
+                ),
+                const SizedBox(height: 18),
+                for (var i = 0; i < _kRailItemCount; i++)
+                  _navItem(i, _railItems(context)[i]),
+              ],
+            ),
+          ),
+        ),
+      ],
     ),
   );
   @override
@@ -739,10 +808,14 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                 Positioned.fill(
                   child: RepaintBoundary(
                     child: ImageFiltered(
-                      enabled: _navOpen,
+                      // Weak TV chips redraw this full-page blur on every
+                      // frame of the menu slide; they get the tint alone.
+                      enabled: _navOpen && !LowEndDevice.isLowEnd,
                       imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: TickerMode(
-                        enabled: !_navOpen,
+                      child: SnapshotWidget(
+                        controller: _pageSnapshot,
+                        // Pages with a platform view paint live instead.
+                        mode: SnapshotMode.permissive,
                         child: Focus(
                           focusNode: _contentScope,
                           onKeyEvent: _onContentKey,
@@ -750,15 +823,20 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                             // Overscan-safe inset. Left gap clears the persistent
                             // collapsed rail so page content never sits under it.
                             padding: const EdgeInsets.fromLTRB(
-                              _kNavCollapsed + 4,
+                              TvShellTab.dockInset,
                               24,
                               24,
                               16,
                             ),
                             child: TvShellTabScope(
                               activeIndex: _index,
+                              menuOpen: _menuOpen,
                               child: IndexedStack(
                                 index: _index,
+                                // Home's backdrop reaches into this padding to
+                                // meet the screen edges; pages that stay inside
+                                // their box are unaffected.
+                                clipBehavior: Clip.none,
                                 children: [
                                   for (var i = 0; i < pages.length; i++)
                                     ExcludeFocus(
@@ -793,7 +871,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                         // backdrop blur recalculation on every animation frame.
                         return ColoredBox(
                           key: const ValueKey('tv-nav-acrylic'),
-                          color: AppColors.bg.withValues(alpha: 0.72 * amount),
+                          // A little darker where there is no blur under it.
+                          color: AppColors.bg.withValues(
+                            alpha:
+                                (LowEndDevice.isLowEnd ? 0.82 : 0.72) * amount,
+                          ),
                         );
                       },
                     ),
@@ -811,6 +893,9 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                     onFocusChange: (hasFocus) {
                       if (hasFocus != _navOpen) {
                         setState(() => _navOpen = hasFocus);
+                        _menuOpen.value = hasFocus;
+                        _pageSnapshot.allowSnapshotting =
+                            hasFocus && LowEndDevice.isLowEnd;
                       }
                     },
                     child: AnimatedContainer(

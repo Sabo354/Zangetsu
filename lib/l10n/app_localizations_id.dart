@@ -150,6 +150,18 @@ class AppLocalizationsId extends AppLocalizations {
   String get filter => 'Filter';
 
   @override
+  String get bookmarked => 'Bookmarked';
+
+  @override
+  String get bookmarkChapter => 'Bookmark chapter';
+
+  @override
+  String get removeChapterBookmark => 'Remove chapter bookmark';
+
+  @override
+  String get noBookmarkedChapters => 'No bookmarked chapters';
+
+  @override
   String get connect => 'Hubungkan';
 
   @override
@@ -1156,6 +1168,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get fit => 'Pas';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'Latar';
 
   @override
@@ -1850,6 +1865,23 @@ class AppLocalizationsId extends AppLocalizations {
   String get turnAllOff => 'Matikan semua';
 
   @override
+  String get turnedOn => 'Turned on';
+
+  @override
+  String get moreSources => 'More sources';
+
+  @override
+  String get findASource => 'Find a source';
+
+  @override
+  String get infoAndSearch => 'Info & search';
+
+  @override
+  String sourcesOnCount(int on, int total) {
+    return 'Pick where search looks · $on of $total on';
+  }
+
+  @override
   String get extensionsUpdated => 'Ekstensi diperbarui';
 
   @override
@@ -2137,6 +2169,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get offlineBody => 'Cek koneksimu lalu coba lagi.';
+
+  @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
 
   @override
   String get changeStatus => 'Ubah status';
@@ -6085,5 +6123,544 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
+  }
+
+  @override
+  String get bufferSectionPrefetch => 'Prapengambilan & pra-cache';
+
+  @override
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return 'BERIKUTNYA · ${seconds}d';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return 'Ep $number';
+  }
+
+  @override
+  String get nextEpisodeCountdown => 'Hitung mundur Episode Berikutnya';
+
+  @override
+  String get showNextEpisodePopup => 'Tampilkan popup Episode Berikutnya';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return 'sisa ${minutes}m';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return 'sisa ${hours}j ${minutes}m';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return 'sisa ${hours}j';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return 'S$season E$episode';
+  }
+
+  @override
+  String get seekbarStyle => 'Gaya bilah pencari';
+
+  @override
+  String get seekbarStyleWavy => 'Bergelombang';
+
+  @override
+  String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get settingsAccountConnectivity => 'Akun & konektivitas';
+
+  @override
+  String get settingsContentMedia => 'Konten & media';
+
+  @override
+  String get settingsPlaybackPlayer => 'Pemutaran & pemutar';
+
+  @override
+  String get settingsPersonalisation => 'Personalisasi';
+
+  @override
+  String get settingsGeneral => 'Umum';
+
+  @override
+  String get settingsProfiles => 'Profil';
+
+  @override
+  String get settingsAccountName => 'Akun Zangetsu';
+
+  @override
+  String get settingsConnectedServices => 'Layanan terhubung';
+
+  @override
+  String get settingsTvRemote => 'Remote TV';
+
+  @override
+  String get settingsPlayerAppearance => 'Tampilan pemutar';
+
+  @override
+  String get settingsGesturesControls => 'Gestur & kontrol';
+
+  @override
+  String get settingsPlayerEngine => 'Mesin pemutar';
+
+  @override
+  String get settingsMangaReader => 'Pembaca manga';
+
+  @override
+  String get settingsNovelReader => 'Pembaca novel';
+
+  @override
+  String get settingsAppearance => 'Tampilan';
+
+  @override
+  String get settingsPosterAppearance => 'Tampilan poster';
+
+  @override
+  String get settingsPrivacyAdvanced => 'Privasi & lanjutan';
+
+  @override
+  String get settingsPerformance => 'Performance';
+
+  @override
+  String get performanceMode => 'Performance mode';
+
+  @override
+  String get performanceModeSubtitle =>
+      'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.';
+
+  @override
+  String get performanceModeDialogTitle => 'Turn on Performance mode?';
+
+  @override
+  String get performanceModeDialogBody =>
+      'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.';
+
+  @override
+  String get performanceModeTurnOn => 'Turn on';
+
+  @override
+  String get settingsAutoSkip => 'Lewati otomatis';
+
+  @override
+  String get settingsEpisodeTransitions => 'Transisi episode';
+
+  @override
+  String get settingsContentWarnings => 'Peringatan konten';
+
+  @override
+  String get settingsNetwork => 'Jaringan';
+
+  @override
+  String get settingsDiagnostics => 'Diagnostik';
+
+  @override
+  String get settingsSourcePriority => 'Prioritas sumber';
+
+  @override
+  String get settingsAppFace => 'Ikon, layar pembuka & banner';
+
+  @override
+  String get settingsBackgroundColour => 'Warna latar';
+
+  @override
+  String get settingsAdaptiveColour => 'Warna adaptif';
+
+  @override
+  String get settingsTitleArtwork => 'Logo judul';
+
+  @override
+  String get settingsAppFont => 'Font aplikasi';
+
+  @override
+  String get settingsReverseEpisodes => 'Episode terbaru dahulu';
+
+  @override
+  String get settingsManageDownloads => 'Kelola unduhan';
+
+  @override
+  String get settingsManageSources => 'Kelola sumber';
+
+  @override
+  String get settingsSignInToSync => 'Masuk untuk menyinkronkan';
+
+  @override
+  String get settingsProfileCurrent => 'Profil saat ini';
+
+  @override
+  String get settingsSearchKeywords => 'preferensi opsi pengaturan';
+
+  @override
+  String get settingsPreview => 'Pratinjau';
+
+  @override
+  String get settingsPosterShape => 'Bentuk poster';
+
+  @override
+  String get settingsPortraitSize => 'Ukuran kartu potret';
+
+  @override
+  String get settingsLandscapeSize => 'Ukuran kartu lanskap';
+
+  @override
+  String get settingsTitlePlacement => 'Posisi judul';
+
+  @override
+  String get settingsInsideImage => 'Di dalam gambar';
+
+  @override
+  String get settingsBelowImage => 'Di bawah gambar';
+
+  @override
+  String get settingsPosterLabels => 'Label poster';
+
+  @override
+  String get settingsPosterAudioLabel => 'Label subtitel dan sulih suara';
+
+  @override
+  String get settingsPosterAdultLabel => 'Rating 18+';
+
+  @override
+  String get settingsPosterProgress => 'Progres menonton';
+
+  @override
+  String get settingsHomeBanner => 'Banner Beranda';
+
+  @override
+  String get settingsNavigationStyle => 'Gaya navigasi';
+
+  @override
+  String get settingsGlassQuality => 'Kualitas efek kaca';
+
+  @override
+  String get settingsGlassBlur => 'Kaburkan latar';
+
+  @override
+  String get settingsNavVisibility => 'Opasitas bilah navigasi';
+
+  @override
+  String get settingsGlassTint => 'Warna kaca';
+
+  @override
+  String get settingsSourceLimit => 'Sumber yang akan dicoba';
+
+  @override
+  String get settingsUnpinSources => 'Lepas sematan semua sumber';
+
+  @override
+  String get settingsWatchTracking => 'Pelacakan tontonan';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'Tampilkan peringatan konten yang tersedia saat film atau episode dimulai.';
+
+  @override
+  String get settingsCreateBackup => 'Buat cadangan';
+
+  @override
+  String get settingsRestoreBackup => 'Pulihkan cadangan';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'Tanya saat dibuka';
+
+  @override
+  String get settingsAddProfile => 'Tambah profil';
+
+  @override
+  String get settingsEditProfile => 'Edit profil';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Beta';
+
+  @override
+  String get nuvioEnable => 'Aktifkan Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Ciutkan repositori';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Kurangi batas plugin bersamaan';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Tambah batas plugin bersamaan';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Batasi jumlah plugin Nuvio yang berjalan bersamaan';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Maksimal Plugin Bersamaan';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'Hapus \"$name\" beserta semua scrapernya?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Log konsol ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Episode';
+
+  @override
+  String get nuvioExpandRepo => 'Perluas repositori';
+
+  @override
+  String get nuvioGlobalToggle => 'Aktifkan Plugin Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Izinkan scraper JS aktif saat mencari stream';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Kelompokkan plugin per repositori di Mode Stremio';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Kelompokkan Plugin per Repositori';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Header: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'URL Manifes';
+
+  @override
+  String get nuvioMediaTypeTv => 'Serial TV';
+
+  @override
+  String get nuvioNoConsoleLogs => 'Tidak ada keluaran konsol';
+
+  @override
+  String get nuvioNoStreamsReturned => 'Tidak ada stream yang dikembalikan';
+
+  @override
+  String get nuvioPluginSettings => 'Setelan plugin';
+
+  @override
+  String get nuvioPlugins => 'Plugin Nuvio';
+
+  @override
+  String get nuvioQualityUnknown => 'Otomatis';
+
+  @override
+  String get nuvioRepoAdded => 'Repositori ditambahkan';
+
+  @override
+  String get nuvioRepoEmpty => 'Belum ada repositori Nuvio yang ditambahkan.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total aktif';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Gagal menyegarkan: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repositori disegarkan';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORI';
+
+  @override
+  String get nuvioRunTest => 'Jalankan uji';
+
+  @override
+  String get nuvioRunningTest => 'Berjalan…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'URL Skrip (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Pilih scraper';
+
+  @override
+  String get nuvioSettingsLabel => 'PENGATURAN PLUGIN';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'URL .js langsung';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Scraper terpasang';
+
+  @override
+  String get nuvioStatActive => 'Aktif';
+
+  @override
+  String get nuvioStatPlugins => 'Plugin';
+
+  @override
+  String get nuvioStatRepos => 'Repo';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count stream · $ms md';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Sertakan plugin Nuvio yang aktif saat mengambil tautan Mode Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'Aktifkan di Mode Stremio';
+
+  @override
+  String get nuvioTestPlugin => 'Uji plugin';
+
+  @override
+  String get nuvioTimedOut => 'Waktu habis';
+
+  @override
+  String get nuvioTmdbIdLabel => 'ID TMDB';
+
+  @override
+  String get nuvioGroupByRepo => 'Kelompokkan scraper per repositori';
+
+  @override
+  String get nuvioStremioMode => 'Tampilkan Nuvio di tautan Stremio';
+
+  @override
+  String get nuvioMaxConcurrent => 'Maks. plugin bersamaan';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Tempel URL repositori untuk memasang pengikisnya.';
+
+  @override
+  String get nuvioRepositoryUrl => 'URL repositori';
+
+  @override
+  String get nuvioAddRepository => 'Tambah repositori';
+
+  @override
+  String get nuvioRemoveRepository => 'Hapus repositori?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'Hapus $name beserta pengikisnya?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'Tindakan tidak dapat diselesaikan.';
+
+  @override
+  String get nuvioNoSettings => 'Pengikis ini tidak memberikan pengaturan.';
+
+  @override
+  String get nuvioTestScraper => 'Uji';
+
+  @override
+  String get nuvioNoStreams => 'Tidak ada aliran yang ditemukan.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Aliran: $count · Kualitas terbaik: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Pengikis: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count hari lalu';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count jam lalu';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count menit lalu';
+  }
+
+  @override
+  String get nuvioJustNow => 'Baru saja';
+
+  @override
+  String get nuvioScraperSettings => 'Pengaturan';
+
+  @override
+  String get nuvioInvalidNumber => 'Masukkan angka yang valid.';
+
+  @override
+  String get nuvioTesterTitle => 'Penguji plugin';
+
+  @override
+  String get nuvioTesterLimit => 'Batas 15 detik';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'Header: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'Di Nuvio Plugins, coba pengikis lain atau periksa apakah repositori sudah diperbarui.';
+
+  @override
+  String get sectionPlayerAppearance => 'Tampilan pemutar';
+
+  @override
+  String get playerUiStyle => 'Antarmuka pemutar';
+
+  @override
+  String get playerUiClassic => 'Klasik';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Buram kaca';
+
+  @override
+  String get playerGlassBlurHelp => 'Berlaku untuk Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'Langsung';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Berakhir pukul $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'E$episode';
   }
 }

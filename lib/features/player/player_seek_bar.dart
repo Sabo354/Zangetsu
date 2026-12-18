@@ -7,12 +7,20 @@ class PlayerSeekBar extends StatefulWidget {
     required this.controller,
     required this.duration,
     required this.onInteract,
+    this.hudVisible = true,
     this.trailing,
+    this.showTimestamp = true,
+    this.trackRowHeight,
+    this.trackInset,
   });
 
   final PlayerCubit controller;
   final Duration duration;
   final VoidCallback onInteract;
+  final bool hudVisible;
+  final bool showTimestamp;
+  final double? trackRowHeight;
+  final double? trackInset;
 
   /// Sits at the far end of the timestamp's line (the MegaSkip pill). Riding
   /// the same row costs no extra height — it used to own a line to itself,
@@ -49,7 +57,8 @@ class _SeekRowState extends State<PlayerSeekBar> {
   String? _prewarmedUri;
 
   bool get _supportsOnlinePreview {
-    if (!Platform.isAndroid || sl<AppMode>().isTv) return false;
+    if (!(Platform.isAndroid || Platform.isIOS) || sl<AppMode>().isTv)
+      return false;
     final scheme = Uri.tryParse(widget.controller.previewUri ?? '')?.scheme;
     return scheme == 'https' || scheme == 'http';
   }
@@ -120,6 +129,40 @@ class _SeekRowState extends State<PlayerSeekBar> {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
+  Stream<bool> _playingStream() {
+    try {
+      return widget.controller.player.stream.playing;
+    } catch (_) {
+      return Stream<bool>.value(widget.controller.player.state.playing);
+    }
+  }
+
+  bool get _useWavySeekbar {
+    if (!sl.isRegistered<PlaybackPrefs>()) return false;
+    return sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy;
+  }
+
+  void _onSeekStart(double v) {
+    _ensurePreview();
+    setState(() => _dragMs = v);
+    _requestPreview(v);
+    widget.onInteract();
+  }
+
+  void _onSeekChanged(double v) {
+    setState(() => _dragMs = v);
+    _requestPreview(v);
+    widget.onInteract();
+  }
+
+  void _onSeekEnd(double v) {
+    final position = Duration(milliseconds: v.round());
+    widget.controller.seekTo(position);
+    setState(() => _dragMs = null);
+    _warmPreview(position);
+    widget.onInteract();
+  }
+
   @override
   Widget build(BuildContext context) {
     _maybePrewarm();
@@ -146,7 +189,7 @@ class _SeekRowState extends State<PlayerSeekBar> {
               // full width — easier to scrub, and it reads as one clean line.
               // Tapping still flips the total for a remaining countdown. Anything
               // passed as [trailing] shares this line at the far end.
-              Row(
+              if (widget.showTimestamp) Row(
                 children: [
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -213,6 +256,7 @@ class _SeekRowState extends State<PlayerSeekBar> {
                       children: [
                         SizedBox(
                           width: w,
+                          height: widget.trackRowHeight,
                           child: StreamBuilder<Duration>(
                             stream: widget.controller.player.stream.buffer,
                             builder: (context, bufSnap) {
@@ -221,6 +265,56 @@ class _SeekRowState extends State<PlayerSeekBar> {
                               final bufferedFrac = totalMs > 0
                                   ? (bufMs / totalMs).clamp(0.0, 1.0)
                                   : 0.0;
+                              final skipEnabled =
+                                  sl.isRegistered<PlaybackPrefs>() &&
+                                  sl<PlaybackPrefs>().skipIntro;
+                              final marks = <double>[
+                                if (totalMs > 0 && skipEnabled)
+                                  for (final iv
+                                      in widget.controller.currentSkips) ...[
+                                    (iv.start.inMilliseconds / totalMs).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                    (iv.end.inMilliseconds / totalMs).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                  ],
+                              ];
+                              if (_useWavySeekbar) {
+                                final primary = resolveWavyPrimaryColor(
+                                  context,
+                                );
+                                return StreamBuilder<bool>(
+                                  stream: _playingStream(),
+                                  initialData:
+                                      widget.controller.player.state.playing,
+                                  builder: (context, playSnap) {
+                                    return WavySeekbar(
+                                      min: 0,
+                                      max: max,
+                                      value: value,
+                                      buffered: bufferedFrac,
+                                      primaryColor: primary,
+                                      isPlaying: playSnap.data ?? false,
+                                      hudVisible: widget.hudVisible,
+                                      isScrubbing: _dragMs != null,
+                                      marks: marks,
+                                      horizontalPadding: widget.trackInset ?? 10,
+                                      onChangeStart: totalMs <= 0
+                                          ? null
+                                          : _onSeekStart,
+                                      onChanged: totalMs <= 0
+                                          ? null
+                                          : _onSeekChanged,
+                                      onChangeEnd: totalMs <= 0
+                                          ? null
+                                          : _onSeekEnd,
+                                    );
+                                  },
+                                );
+                              }
                               return SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
                                   activeTrackColor: AppColors.accent,
@@ -230,19 +324,7 @@ class _SeekRowState extends State<PlayerSeekBar> {
                                     bufferedColor: Colors.white.withValues(
                                       alpha: 0.55,
                                     ),
-                                    marks: [
-                                      if (totalMs > 0 &&
-                                          sl<PlaybackPrefs>().skipIntro)
-                                        for (final iv
-                                            in widget
-                                                .controller
-                                                .currentSkips) ...[
-                                          (iv.start.inMilliseconds / totalMs)
-                                              .clamp(0.0, 1.0),
-                                          (iv.end.inMilliseconds / totalMs)
-                                              .clamp(0.0, 1.0),
-                                        ],
-                                    ],
+                                    marks: marks,
                                   ),
                                   thumbColor: Colors.white,
                                   overlayColor: AppColors.accentSoft,
@@ -268,36 +350,17 @@ class _SeekRowState extends State<PlayerSeekBar> {
                                   // exactly: the thumb centres on the track's end,
                                   // so anything less and half the dot hangs past
                                   // the line the chips above and below sit on.
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: widget.trackInset ?? 7,
                                     vertical: 6,
                                   ),
                                   onChangeStart: totalMs <= 0
                                       ? null
-                                      : (v) {
-                                          _ensurePreview();
-                                          setState(() => _dragMs = v);
-                                          _requestPreview(v);
-                                          widget.onInteract();
-                                        },
+                                      : _onSeekStart,
                                   onChanged: totalMs <= 0
                                       ? null
-                                      : (v) {
-                                          setState(() => _dragMs = v);
-                                          _requestPreview(v);
-                                          widget.onInteract();
-                                        },
-                                  onChangeEnd: totalMs <= 0
-                                      ? null
-                                      : (v) {
-                                          final position = Duration(
-                                            milliseconds: v.round(),
-                                          );
-                                          widget.controller.seekTo(position);
-                                          setState(() => _dragMs = null);
-                                          _warmPreview(position);
-                                          widget.onInteract();
-                                        },
+                                      : _onSeekChanged,
+                                  onChangeEnd: totalMs <= 0 ? null : _onSeekEnd,
                                 ),
                               );
                             },

@@ -1,6 +1,7 @@
 package com.spyou.watch_app
 
 import android.os.SystemClock
+import android.util.Log
 import android.webkit.CookieManager
 import com.spyou.watch_app.mihon.WebViewVisits
 import java.util.concurrent.ConcurrentHashMap
@@ -137,6 +138,28 @@ object NovelHttp {
      */
     @Volatile
     var deviceUserAgent: String? = null
+
+    /**
+     * Application context for reading the WebView UA on first use. Reading it
+     * starts the whole Chromium engine (about 1.5 s on an Android TV), so it is
+     * no longer done on the main thread at app start; MainActivity only sets
+     * this context and [resolvedUserAgent] fills [deviceUserAgent] lazily, on
+     * the IO thread of the first novel request.
+     */
+    @Volatile
+    var appContext: android.content.Context? = null
+
+    /** [deviceUserAgent], reading it from WebView the first time it's needed.
+     *  Null when it can't be read (WebView updating, tests). */
+    private fun resolvedUserAgent(): String? {
+        deviceUserAgent?.let { return it }
+        val ctx = appContext ?: return null
+        return runCatching {
+            android.webkit.WebSettings.getDefaultUserAgent(ctx)
+                .replace("; wv", "")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()?.also { deviceUserAgent = it }
+    }
     // Built on first use, not at app boot — stays dormant unless a novel
     // source actually needs it.
     private val client: OkHttpClient by lazy {
@@ -195,15 +218,18 @@ object NovelHttp {
         // Override the caller's UA with the device's own, so it matches the TLS
         // stack this client rides. A plugin that deliberately sets its own UA is
         // left alone — only the generic default is replaced.
-        deviceUserAgent?.let { ua ->
+        resolvedUserAgent()?.let { ua ->
             val sent = headers.entries
                 .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-            if (sent == null || sent.contains("Windows NT")) {
+            if (sent == null) {
                 requestBuilder.header("User-Agent", ua)
             }
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        val built = requestBuilder.build()
+        val sentUa = built.header("User-Agent").orEmpty()
+        val hadClearance = (CookieManager.getInstance().getCookie(url) ?: "").contains("cf_clearance")
+        val res = try { client.newCall(built).execute().use { response ->
             val respBody = response.body?.string() ?: ""
             // A header can legitimately repeat (Set-Cookie); join the way HTTP
             // itself does so nothing is silently dropped.
@@ -216,7 +242,17 @@ object NovelHttp {
                 response.request.url.toString(),
                 respHeaders,
                 looksLikeChallenge(response.code, response.headers),
-            )
+            ).also {
+                Log.i("NovelHttp", "${built.method} ${built.url.host}${built.url.encodedPath} -> ${response.code} " +
+                    "server=${response.headers["server"]} cfMitigated=${response.headers["cf-mitigated"]} " +
+                    "cfClearance=$hadClearance bytes=${respBody.length} ua=${sentUa.take(60)} q=${built.url.encodedQuery} " +
+                    "title=${Regex("<title>([^<]*)").find(respBody)?.groupValues?.get(1)?.take(80)} " +
+                    "list=${respBody.contains("j_category_wrapper")} head=${respBody.take(200).replace(Regex("\\s+"), " ")}")
+            }
+        } } catch (e: Exception) {
+            Log.w("NovelHttp", "${built.method} ${built.url.host}${built.url.encodedPath} FAILED $e")
+            throw e
         }
+        res
     }
 }

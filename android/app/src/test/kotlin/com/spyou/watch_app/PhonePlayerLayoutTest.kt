@@ -4,15 +4,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,9 +110,9 @@ class PhonePlayerLayoutTest {
         observer.onOrientationChanged(0)
         val video = activity.findViewById<View>(R.id.player_view)
         activity.findViewById<View>(R.id.btn_rotate).performClick()
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
         observer.onOrientationChanged(90)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
 
         val landscape = Configuration(activity.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_LANDSCAPE
@@ -116,7 +124,7 @@ class PhonePlayerLayoutTest {
         activity.findViewById<View>(R.id.btn_back).performClick()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         observer.onOrientationChanged(0)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         assertSame(video, activity.findViewById<View>(R.id.player_view))
         val portrait = Configuration(activity.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_PORTRAIT
@@ -171,8 +179,8 @@ class PhonePlayerLayoutTest {
     }
 
     @Test
-    @Config(manifest = Config.NONE, sdk = [34])
-    fun `more panel keeps the full player action list`() {
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
+    fun `more panel keeps auxiliary actions available`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val intent = Intent(context, PhonePlayerActivity::class.java)
             .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
@@ -180,15 +188,18 @@ class PhonePlayerLayoutTest {
             .create().start().resume()
         val activity = controller.get()
 
-        activity.findViewById<View>(R.id.btn_more).performClick()
+        activity.findViewById<View>(R.id.quick_more).performClick()
 
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue(dialog.isShowing)
         val list = (dialog as android.app.AlertDialog).listView
         val labels = (0 until list.count).map { list.adapter.getItem(it).toString() }
-        for (label in listOf("Playback speed", "Audio & subtitles", "Video quality", "Sources", "Episodes", "Display", "Rotate", "Info")) {
-            assertTrue("Missing player action: $label", label in labels)
-        }
+        assertTrue("Missing sleep timer: $labels", "Sleep timer" in labels)
+        assertTrue(activity.getString(R.string.phone_player_menu_switch_player) in labels)
+        assertTrue(labels.any {
+            it == activity.getString(R.string.phone_player_menu_ambient_on) ||
+                it == activity.getString(R.string.phone_player_menu_ambient_off)
+        })
         controller.pause().stop().destroy()
     }
 
@@ -378,6 +389,217 @@ class PhonePlayerLayoutTest {
         }
     }
 
+    @Test
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
+    fun `landscape ambient activates in landscape fullscreen and toggles live from more menu`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(context, PhonePlayerActivity::class.java)
+            .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
+            .putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        val controller = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent)
+            .create().start().resume()
+        val activity = controller.get()
+        val root = activity.findViewById<View>(R.id.watch_root)
+        val handlerField = PhonePlayerActivity::class.java.getDeclaredField("ambientHandler")
+            .apply { isAccessible = true }
+
+        assertTrue(activity.isLandscapeAmbientActive())
+        assertTrue(root.background is LandscapeAmbientDrawable)
+        assertNotNull(handlerField.get(activity))
+
+        // Live toggle off from More menu -> hides glow and stops sampler immediately.
+        activity.findViewById<View>(R.id.btn_more).performClick()
+        val offDialog = ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        val offList = offDialog.listView
+        val ambientPos = (0 until offList.count).first {
+            offList.adapter.getItem(it).toString() == activity.getString(R.string.phone_player_menu_ambient_on)
+        }
+        offList.performItemClick(offList.getChildAt(ambientPos), ambientPos, offList.getItemIdAtPosition(ambientPos))
+
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertFalse(root.background is LandscapeAmbientDrawable)
+        assertNull(handlerField.get(activity))
+
+        // Live toggle back on -> restores glow and restarts sampler.
+        activity.findViewById<View>(R.id.btn_more).performClick()
+        val onDialog = ShadowDialog.getLatestDialog() as android.app.AlertDialog
+        val onList = onDialog.listView
+        val ambientOffPos = (0 until onList.count).first {
+            onList.adapter.getItem(it).toString() == activity.getString(R.string.phone_player_menu_ambient_off)
+        }
+        onList.performItemClick(onList.getChildAt(ambientOffPos), ambientOffPos, onList.getItemIdAtPosition(ambientOffPos))
+
+        assertTrue(activity.isLandscapeAmbientActive())
+        assertTrue(root.background is LandscapeAmbientDrawable)
+        assertNotNull(handlerField.get(activity))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
+    fun `landscape ambient pauses and hides when display mode fills or zooms`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(context, PhonePlayerActivity::class.java)
+            .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
+            .putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        val controller = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent)
+            .create().start().resume()
+        val activity = controller.get()
+        val root = activity.findViewById<View>(R.id.watch_root)
+        val playerView = activity.findViewById<PlayerView>(R.id.player_view)
+        val handlerField = PhonePlayerActivity::class.java.getDeclaredField("ambientHandler")
+            .apply { isAccessible = true }
+
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FIT, playerView.resizeMode)
+        assertTrue(activity.isLandscapeAmbientActive())
+
+        // Landscape quick_display cycles FIT -> FILL -> ZOOM -> FIT directly.
+        activity.findViewById<View>(R.id.quick_display).performClick()
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FILL, playerView.resizeMode)
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertFalse(root.background is LandscapeAmbientDrawable)
+        assertNull(handlerField.get(activity))
+
+        // Cycle to Zoom -> stays off.
+        activity.findViewById<View>(R.id.quick_display).performClick()
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, playerView.resizeMode)
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertNull(handlerField.get(activity))
+
+        // Cycle back to Fit -> re-activates.
+        activity.findViewById<View>(R.id.quick_display).performClick()
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FIT, playerView.resizeMode)
+        assertTrue(activity.isLandscapeAmbientActive())
+        assertTrue(root.background is LandscapeAmbientDrawable)
+        assertNotNull(handlerField.get(activity))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "port")
+    fun `landscape ambient follows rotation and tears down on pause, pip, and destroy`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(context, PhonePlayerActivity::class.java)
+            .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
+            .putExtra(PhonePlayerIntent.EXTRA_ORIENTATION, "system")
+            .putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        val controller = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent)
+            .create().start().resume()
+        val activity = controller.get()
+        val root = activity.findViewById<View>(R.id.watch_root)
+        val handlerField = PhonePlayerActivity::class.java.getDeclaredField("ambientHandler")
+            .apply { isAccessible = true }
+        val landscapeDrawableField = PhonePlayerActivity::class.java.getDeclaredField("landscapeAmbientDrawable")
+            .apply { isAccessible = true }
+
+        // Starts in portrait watch page: landscape glow must not be active.
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertFalse(root.background is LandscapeAmbientDrawable)
+
+        // Rotate to landscape -> landscape ambient activates.
+        val landscape = Configuration(activity.resources.configuration).apply {
+            orientation = Configuration.ORIENTATION_LANDSCAPE
+        }
+        @Suppress("DEPRECATION")
+        activity.resources.updateConfiguration(landscape, activity.resources.displayMetrics)
+        activity.onConfigurationChanged(landscape)
+        assertTrue(activity.isLandscapeAmbientActive())
+        assertTrue(root.background is LandscapeAmbientDrawable)
+        assertNotNull(handlerField.get(activity))
+
+        // Entering PiP hides landscape glow and stops sampling.
+        activity.onPictureInPictureModeChanged(true, landscape)
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertFalse(root.background is LandscapeAmbientDrawable)
+        assertNull(handlerField.get(activity))
+
+        // Exiting PiP restores landscape glow and sampling.
+        activity.onPictureInPictureModeChanged(false, landscape)
+        assertTrue(activity.isLandscapeAmbientActive())
+        assertTrue(root.background is LandscapeAmbientDrawable)
+        assertNotNull(handlerField.get(activity))
+
+        // Rotating back to portrait watch page disables landscape glow.
+        val portrait = Configuration(activity.resources.configuration).apply {
+            orientation = Configuration.ORIENTATION_PORTRAIT
+        }
+        @Suppress("DEPRECATION")
+        activity.resources.updateConfiguration(portrait, activity.resources.displayMetrics)
+        activity.onConfigurationChanged(portrait)
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertFalse(root.background is LandscapeAmbientDrawable)
+
+        // Rotate back to landscape, then pause/destroy cleans everything up.
+        @Suppress("DEPRECATION")
+        activity.resources.updateConfiguration(landscape, activity.resources.displayMetrics)
+        activity.onConfigurationChanged(landscape)
+        assertTrue(activity.isLandscapeAmbientActive())
+
+        controller.pause()
+        assertFalse(activity.isLandscapeAmbientActive())
+        assertNull(handlerField.get(activity))
+
+        controller.stop().destroy()
+        assertNull(handlerField.get(activity))
+        assertNull(landscapeDrawableField.get(activity))
+    }
+
+    @Test
+    @Config(manifest = Config.NONE, sdk = [34])
+    fun `landscape ambient drawable draws full-bleed multi-zone glow without error`() {
+        val drawable = LandscapeAmbientDrawable()
+        drawable.bounds = Rect(0, 0, 900, 400)
+        val edges = AmbientEdgeColors(
+            left = Color.RED,
+            right = Color.BLUE,
+            top = Color.GREEN,
+            bottom = Color.YELLOW,
+        )
+        drawable.setEdgeColors(edges)
+        assertEquals(edges, drawable.currentColors)
+        assertEquals(Color.GREEN, drawable.currentTopColor)
+        assertEquals(Color.YELLOW, drawable.currentBottomColor)
+        @Suppress("DEPRECATION")
+        assertEquals(PixelFormat.OPAQUE, drawable.opacity)
+        val bitmap = android.graphics.Bitmap.createBitmap(900, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.draw(Canvas(bitmap))
+        drawable.setAlpha(180)
+        drawable.bounds = Rect(0, 0, 800, 400)
+        drawable.draw(Canvas(bitmap))
+        bitmap.recycle()
+    }
+
+    @Test
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
+    fun `landscape ambient uses 300ms cadence and triggers immediately on demand`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(context, PhonePlayerActivity::class.java)
+            .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
+            .putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        val controller = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent)
+            .create().start().resume()
+        val activity = controller.get()
+        val forceField = PhonePlayerActivity::class.java.getDeclaredField("forceNextAmbientSample")
+            .apply { isAccessible = true }
+
+        assertEquals(300L, activity.ambientIntervalMs())
+
+        forceField.setBoolean(activity, false)
+        activity.triggerAmbientSample(immediate = true)
+        assertTrue(forceField.getBoolean(activity))
+
+        // Deactivated in FILL mode: triggerAmbientSample does not arm a forced grab.
+        forceField.setBoolean(activity, false)
+        activity.findViewById<View>(R.id.quick_display).performClick()
+        assertFalse(activity.isLandscapeAmbientActive())
+        activity.triggerAmbientSample(immediate = true)
+        assertFalse(forceField.getBoolean(activity))
+
+        controller.pause().stop().destroy()
+    }
+
     private fun dp(activity: PhonePlayerActivity, value: Int): Int =
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
@@ -388,8 +610,8 @@ class PhonePlayerLayoutTest {
             assertNotNull("Missing existing control: $id", findByName(context, root, id))
         }
         assertTrue(
-            "Loading overlay should use the M3 expressive view",
-            findByName(context, root, "loading_spinner") is PhoneLoadingIndicatorView,
+            "Loading overlay should use the artwork/title pulse",
+            root.findViewById<View>(R.id.loading_title_pulse) is PlaybackTitlePulse,
         )
         assertTrue(
             "Buffering indicator should use the M3 expressive view",

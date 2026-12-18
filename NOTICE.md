@@ -12,6 +12,14 @@ third-party code it incorporates, and the licenses that apply to those parts.
 Third-party components
 ────────────────────────────────────────────────────────────────────────────
 
+Nuvio plugin integration
+  Source targeting, title pickers, profile lists, plugin tester, TV recovery guidance, and anime episode mapping adapted from PR #232 by Goutam Bohra (frmewtwo).
+
+Nuvio plugin runtime
+  crypto-js 4.2.0 (Jeff Mott and Evan Vosberg), MIT
+  https://github.com/brix/crypto-js
+  Full license in assets/js/nuvio_cryptojs.js.
+
 Novel read-aloud
   audio_service and audio_session (Ryan Heise and contributors), MIT
   https://pub.dev/packages/audio_service
@@ -31,6 +39,14 @@ Novel read-aloud
     Northern English male, CC BY-SA 4.0, http://www.openslr.org/83/
     Sam (Accenture non-binary voice), Apache-2.0
   espeak-ng data shipped with each voice, GPL-3.0
+
+Android video engine
+  spyou_mpv (Krishna Vishwakarma), GPL-3.0
+  https://github.com/Spyou/Spyou-MPV
+  mpv, GPL-2.0-or-later, https://mpv.io
+  FFmpeg, built --enable-gpl --enable-version3, GPL-3.0-or-later, https://ffmpeg.org
+  mpv-android-lib (JNI wrapper around libmpv), MIT
+  https://github.com/abdallahmehiz/mpv-android
 
 AndroidX Jetpack Compose
   https://developer.android.com/jetpack/compose

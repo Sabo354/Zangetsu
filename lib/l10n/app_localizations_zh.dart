@@ -150,6 +150,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filter => '筛选';
 
   @override
+  String get bookmarked => 'Bookmarked';
+
+  @override
+  String get bookmarkChapter => 'Bookmark chapter';
+
+  @override
+  String get removeChapterBookmark => 'Remove chapter bookmark';
+
+  @override
+  String get noBookmarkedChapters => 'No bookmarked chapters';
+
+  @override
   String get connect => '连接';
 
   @override
@@ -1126,6 +1138,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fit => '适应';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => '背景';
 
   @override
@@ -1789,6 +1804,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get turnAllOff => '全部关闭';
 
   @override
+  String get turnedOn => 'Turned on';
+
+  @override
+  String get moreSources => 'More sources';
+
+  @override
+  String get findASource => 'Find a source';
+
+  @override
+  String get infoAndSearch => 'Info & search';
+
+  @override
+  String sourcesOnCount(int on, int total) {
+    return 'Pick where search looks · $on of $total on';
+  }
+
+  @override
   String get extensionsUpdated => '扩展已更新';
 
   @override
@@ -2072,6 +2104,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get offlineBody => 'Check your connection and try again.';
+
+  @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
 
   @override
   String get changeStatus => '更改状态';
@@ -5923,6 +5961,538 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
+  }
+
+  @override
+  String get bufferSectionPrefetch => '预读取与预缓存';
+
+  @override
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return '即将播放 · $seconds秒';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return '第$number集';
+  }
+
+  @override
+  String get nextEpisodeCountdown => '下一集倒计时';
+
+  @override
+  String get showNextEpisodePopup => '显示下一集弹窗';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return '剩余 $minutes 分钟';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return '剩余 $hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return '剩余 $hours 小时';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return '第$season季 第$episode集';
+  }
+
+  @override
+  String get seekbarStyle => '进度条样式';
+
+  @override
+  String get seekbarStyleWavy => '波浪';
+
+  @override
+  String get seekbarStyleNormal => '普通';
+
+  @override
+  String get settingsAccountConnectivity => '账号与连接';
+
+  @override
+  String get settingsContentMedia => '内容与媒体';
+
+  @override
+  String get settingsPlaybackPlayer => '播放与播放器';
+
+  @override
+  String get settingsPersonalisation => '个性化';
+
+  @override
+  String get settingsGeneral => '常规';
+
+  @override
+  String get settingsProfiles => '个人资料';
+
+  @override
+  String get settingsAccountName => 'Zangetsu 账号';
+
+  @override
+  String get settingsConnectedServices => '已连接的服务';
+
+  @override
+  String get settingsTvRemote => '电视遥控器';
+
+  @override
+  String get settingsPlayerAppearance => '播放器外观';
+
+  @override
+  String get settingsGesturesControls => '手势与控制';
+
+  @override
+  String get settingsPlayerEngine => '播放器引擎';
+
+  @override
+  String get settingsMangaReader => '漫画阅读器';
+
+  @override
+  String get settingsNovelReader => '小说阅读器';
+
+  @override
+  String get settingsAppearance => '外观';
+
+  @override
+  String get settingsPosterAppearance => '海报外观';
+
+  @override
+  String get settingsPrivacyAdvanced => '隐私与高级设置';
+
+  @override
+  String get settingsPerformance => 'Performance';
+
+  @override
+  String get performanceMode => 'Performance mode';
+
+  @override
+  String get performanceModeSubtitle =>
+      'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.';
+
+  @override
+  String get performanceModeDialogTitle => 'Turn on Performance mode?';
+
+  @override
+  String get performanceModeDialogBody =>
+      'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.';
+
+  @override
+  String get performanceModeTurnOn => 'Turn on';
+
+  @override
+  String get settingsAutoSkip => '自动跳过';
+
+  @override
+  String get settingsEpisodeTransitions => '剧集切换';
+
+  @override
+  String get settingsContentWarnings => '内容警告';
+
+  @override
+  String get settingsNetwork => '网络';
+
+  @override
+  String get settingsDiagnostics => '诊断';
+
+  @override
+  String get settingsSourcePriority => '来源优先级';
+
+  @override
+  String get settingsAppFace => '图标、启动画面与横幅';
+
+  @override
+  String get settingsBackgroundColour => '背景颜色';
+
+  @override
+  String get settingsAdaptiveColour => '自适应颜色';
+
+  @override
+  String get settingsTitleArtwork => '标题徽标';
+
+  @override
+  String get settingsAppFont => '应用字体';
+
+  @override
+  String get settingsReverseEpisodes => '最新剧集优先';
+
+  @override
+  String get settingsManageDownloads => '管理下载';
+
+  @override
+  String get settingsManageSources => '管理来源';
+
+  @override
+  String get settingsSignInToSync => '登录以同步';
+
+  @override
+  String get settingsProfileCurrent => '当前个人资料';
+
+  @override
+  String get settingsSearchKeywords => '偏好 选项 配置';
+
+  @override
+  String get settingsPreview => '预览';
+
+  @override
+  String get settingsPosterShape => '海报形状';
+
+  @override
+  String get settingsPortraitSize => '竖版卡片大小';
+
+  @override
+  String get settingsLandscapeSize => '横版卡片大小';
+
+  @override
+  String get settingsTitlePlacement => '标题位置';
+
+  @override
+  String get settingsInsideImage => '图片内';
+
+  @override
+  String get settingsBelowImage => '图片下方';
+
+  @override
+  String get settingsPosterLabels => '海报标签';
+
+  @override
+  String get settingsPosterAudioLabel => '字幕与配音标签';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ 分级';
+
+  @override
+  String get settingsPosterProgress => '观看进度';
+
+  @override
+  String get settingsHomeBanner => '首页横幅';
+
+  @override
+  String get settingsNavigationStyle => '导航样式';
+
+  @override
+  String get settingsGlassQuality => '玻璃效果质量';
+
+  @override
+  String get settingsGlassBlur => '模糊背景';
+
+  @override
+  String get settingsNavVisibility => '导航栏不透明度';
+
+  @override
+  String get settingsGlassTint => '玻璃色调';
+
+  @override
+  String get settingsSourceLimit => '要尝试的来源';
+
+  @override
+  String get settingsUnpinSources => '取消固定所有来源';
+
+  @override
+  String get settingsWatchTracking => '观看追踪';
+
+  @override
+  String get settingsContentWarningsDescription => '在电影或剧集开始时显示可用的内容警告。';
+
+  @override
+  String get settingsCreateBackup => '创建备份';
+
+  @override
+  String get settingsRestoreBackup => '恢复备份';
+
+  @override
+  String get settingsProfileAskOnLaunch => '启动时询问';
+
+  @override
+  String get settingsAddProfile => '添加个人资料';
+
+  @override
+  String get settingsEditProfile => '编辑个人资料';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => '测试版';
+
+  @override
+  String get nuvioEnable => '启用 Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => '收起仓库';
+
+  @override
+  String get nuvioConcurrencyDecrease => '减少最大并发插件数';
+
+  @override
+  String get nuvioConcurrencyIncrease => '增加最大并发插件数';
+
+  @override
+  String get nuvioConcurrencySubtitle => '限制同时运行的 Nuvio 插件数量';
+
+  @override
+  String get nuvioConcurrencyToggle => '最大并发插件数';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '确定移除“$name”及其所有插件吗？';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return '控制台日志 ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => '集';
+
+  @override
+  String get nuvioExpandRepo => '展开仓库';
+
+  @override
+  String get nuvioGlobalToggle => '启用 Nuvio 插件';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => '搜索视频流时允许使用已启用的 JS 插件';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => '在 Stremio 模式下按仓库分组显示插件';
+
+  @override
+  String get nuvioGroupByRepoToggle => '按仓库分组插件';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return '请求头：$headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => '清单地址 (URL)';
+
+  @override
+  String get nuvioMediaTypeTv => '剧集';
+
+  @override
+  String get nuvioNoConsoleLogs => '无控制台输出';
+
+  @override
+  String get nuvioNoStreamsReturned => '未返回视频流';
+
+  @override
+  String get nuvioPluginSettings => '插件设置';
+
+  @override
+  String get nuvioPlugins => 'Nuvio 插件';
+
+  @override
+  String get nuvioQualityUnknown => '自动';
+
+  @override
+  String get nuvioRepoAdded => '已添加仓库';
+
+  @override
+  String get nuvioRepoEmpty => '尚未添加 Nuvio 插件仓库。';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '已启用 $enabled/$total';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return '刷新失败：$error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => '仓库已刷新';
+
+  @override
+  String get nuvioReposLabel => '插件仓库';
+
+  @override
+  String get nuvioRunTest => '运行测试';
+
+  @override
+  String get nuvioRunningTest => '运行中…';
+
+  @override
+  String get nuvioScriptUrlLabel => '脚本 URL (.js)';
+
+  @override
+  String get nuvioSelectScraper => '选择插件';
+
+  @override
+  String get nuvioSettingsLabel => '插件设置';
+
+  @override
+  String get nuvioSourceModeDirectUrl => '直接 .js 链接';
+
+  @override
+  String get nuvioSourceModeInstalled => '已安装插件';
+
+  @override
+  String get nuvioStatActive => '启用';
+
+  @override
+  String get nuvioStatPlugins => '插件';
+
+  @override
+  String get nuvioStatRepos => '仓库';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count 条视频流 · $ms 毫秒';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle => '获取 Stremio 模式链接时一并运行已启用的 Nuvio 插件';
+
+  @override
+  String get nuvioStremioModeToggle => '在 Stremio 模式中启用';
+
+  @override
+  String get nuvioTestPlugin => '测试插件';
+
+  @override
+  String get nuvioTimedOut => '超时';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioGroupByRepo => '按仓库分组爬取器';
+
+  @override
+  String get nuvioStremioMode => '在 Stremio 链接中显示 Nuvio';
+
+  @override
+  String get nuvioMaxConcurrent => '最大并发插件数';
+
+  @override
+  String get nuvioRepoInstructions => '粘贴仓库网址以安装其中的抓取器。';
+
+  @override
+  String get nuvioRepositoryUrl => '仓库网址';
+
+  @override
+  String get nuvioAddRepository => '添加仓库';
+
+  @override
+  String get nuvioRemoveRepository => '移除仓库？';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '要移除 $name 及其抓取器吗？';
+  }
+
+  @override
+  String get nuvioActionFailed => '无法完成操作。';
+
+  @override
+  String get nuvioNoSettings => '此抓取器未返回设置。';
+
+  @override
+  String get nuvioTestScraper => '测试';
+
+  @override
+  String get nuvioNoStreams => '未找到视频流。';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return '视频流：$count · 最高画质：$quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return '抓取器：$count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count 天前';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count 小时前';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count 分钟前';
+  }
+
+  @override
+  String get nuvioJustNow => '刚刚';
+
+  @override
+  String get nuvioScraperSettings => '设置';
+
+  @override
+  String get nuvioInvalidNumber => '请输入有效数字。';
+
+  @override
+  String get nuvioTesterTitle => '插件测试';
+
+  @override
+  String get nuvioTesterLimit => '限时 15 秒';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return '请求头：$count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中尝试其他抓取器，或检查仓库是否为最新版本。';
+
+  @override
+  String get sectionPlayerAppearance => '播放器外观';
+
+  @override
+  String get playerUiStyle => '播放器界面';
+
+  @override
+  String get playerUiClassic => '经典';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => '玻璃模糊';
+
+  @override
+  String get playerGlassBlurHelp => '适用于 Nuvio Larp。';
+
+  @override
+  String get playerGlassLive => '实时';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return '预计 $time 结束';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return '第$episode集';
   }
 }
 
@@ -10669,4 +11239,505 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get closeConfirmExitImmediatelyLabel => '直接關閉－立即出口';
+
+  @override
+  String get bufferSectionPrefetch => '預讀取與預快取';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return '即將播放 · $seconds秒';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return '第$number集';
+  }
+
+  @override
+  String get nextEpisodeCountdown => '下一集倒數時間';
+
+  @override
+  String get showNextEpisodePopup => '顯示下一集彈窗';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return '剩餘 $minutes 分鐘';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return '剩餘 $hours 小時 $minutes 分鐘';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return '剩餘 $hours 小時';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return '第$season季 第$episode集';
+  }
+
+  @override
+  String get seekbarStyle => '進度條樣式';
+
+  @override
+  String get seekbarStyleWavy => '波浪';
+
+  @override
+  String get seekbarStyleNormal => '一般';
+
+  @override
+  String get settingsAccountConnectivity => '帳號與連線';
+
+  @override
+  String get settingsContentMedia => '內容與媒體';
+
+  @override
+  String get settingsPlaybackPlayer => '播放與播放器';
+
+  @override
+  String get settingsPersonalisation => '個人化';
+
+  @override
+  String get settingsGeneral => '一般';
+
+  @override
+  String get settingsProfiles => '個人檔案';
+
+  @override
+  String get settingsAccountName => 'Zangetsu 帳號';
+
+  @override
+  String get settingsConnectedServices => '已連線的服務';
+
+  @override
+  String get settingsTvRemote => '電視遙控器';
+
+  @override
+  String get settingsPlayerAppearance => '播放器外觀';
+
+  @override
+  String get settingsGesturesControls => '手勢與控制';
+
+  @override
+  String get settingsPlayerEngine => '播放器引擎';
+
+  @override
+  String get settingsMangaReader => '漫畫閱讀器';
+
+  @override
+  String get settingsNovelReader => '小說閱讀器';
+
+  @override
+  String get settingsAppearance => '外觀';
+
+  @override
+  String get settingsPosterAppearance => '海報外觀';
+
+  @override
+  String get settingsPrivacyAdvanced => '隱私與進階設定';
+
+  @override
+  String get settingsAutoSkip => '自動略過';
+
+  @override
+  String get settingsEpisodeTransitions => '集數切換';
+
+  @override
+  String get settingsContentWarnings => '內容警告';
+
+  @override
+  String get settingsNetwork => '網路';
+
+  @override
+  String get settingsDiagnostics => '診斷';
+
+  @override
+  String get settingsSourcePriority => '來源優先順序';
+
+  @override
+  String get settingsAppFace => '圖示、啟動畫面與橫幅';
+
+  @override
+  String get settingsBackgroundColour => '背景顏色';
+
+  @override
+  String get settingsAdaptiveColour => '自適應顏色';
+
+  @override
+  String get settingsTitleArtwork => '標題標誌';
+
+  @override
+  String get settingsAppFont => '應用程式字型';
+
+  @override
+  String get settingsReverseEpisodes => '最新集數優先';
+
+  @override
+  String get settingsManageDownloads => '管理下載';
+
+  @override
+  String get settingsManageSources => '管理來源';
+
+  @override
+  String get settingsSignInToSync => '登入以同步';
+
+  @override
+  String get settingsProfileCurrent => '目前的個人檔案';
+
+  @override
+  String get settingsSearchKeywords => '偏好 選項 設定';
+
+  @override
+  String get settingsPreview => '預覽';
+
+  @override
+  String get settingsPosterShape => '海報形狀';
+
+  @override
+  String get settingsPortraitSize => '直式卡片大小';
+
+  @override
+  String get settingsLandscapeSize => '橫式卡片大小';
+
+  @override
+  String get settingsTitlePlacement => '標題位置';
+
+  @override
+  String get settingsInsideImage => '圖片內';
+
+  @override
+  String get settingsBelowImage => '圖片下方';
+
+  @override
+  String get settingsPosterLabels => '海報標籤';
+
+  @override
+  String get settingsPosterAudioLabel => '字幕與配音標籤';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ 分級';
+
+  @override
+  String get settingsPosterProgress => '觀看進度';
+
+  @override
+  String get settingsHomeBanner => '首頁橫幅';
+
+  @override
+  String get settingsNavigationStyle => '導覽樣式';
+
+  @override
+  String get settingsGlassQuality => '玻璃效果品質';
+
+  @override
+  String get settingsGlassBlur => '模糊背景';
+
+  @override
+  String get settingsNavVisibility => '導覽列不透明度';
+
+  @override
+  String get settingsGlassTint => '玻璃色調';
+
+  @override
+  String get settingsSourceLimit => '要嘗試的來源';
+
+  @override
+  String get settingsUnpinSources => '取消固定所有來源';
+
+  @override
+  String get settingsWatchTracking => '觀看追蹤';
+
+  @override
+  String get settingsContentWarningsDescription => '在電影或集數開始時顯示可用的內容警告。';
+
+  @override
+  String get settingsCreateBackup => '建立備份';
+
+  @override
+  String get settingsRestoreBackup => '還原備份';
+
+  @override
+  String get settingsProfileAskOnLaunch => '啟動時詢問';
+
+  @override
+  String get settingsAddProfile => '新增個人檔案';
+
+  @override
+  String get settingsEditProfile => '編輯個人檔案';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => '測試版';
+
+  @override
+  String get nuvioEnable => '啟用 Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => '收合儲存庫';
+
+  @override
+  String get nuvioConcurrencyDecrease => '減少最大並行外掛數';
+
+  @override
+  String get nuvioConcurrencyIncrease => '增加最大並行外掛數';
+
+  @override
+  String get nuvioConcurrencySubtitle => '限制同時執行的 Nuvio 外掛數量';
+
+  @override
+  String get nuvioConcurrencyToggle => '最大並行外掛數';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '確定移除「$name」及其所有外掛嗎？';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return '主控台紀錄 ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => '集數';
+
+  @override
+  String get nuvioExpandRepo => '展開儲存庫';
+
+  @override
+  String get nuvioGlobalToggle => '啟用 Nuvio 外掛程式';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => '搜尋串流時允許使用已啟用的 JS 外掛';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => '在 Stremio 模式下依儲存庫分組顯示外掛';
+
+  @override
+  String get nuvioGroupByRepoToggle => '依儲存庫分組外掛';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return '標頭：$headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => '清單網址 (URL)';
+
+  @override
+  String get nuvioMediaTypeTv => '影集';
+
+  @override
+  String get nuvioNoConsoleLogs => '無主控台輸出';
+
+  @override
+  String get nuvioNoStreamsReturned => '未傳回任何串流';
+
+  @override
+  String get nuvioPluginSettings => '外掛設定';
+
+  @override
+  String get nuvioPlugins => 'Nuvio 外掛程式';
+
+  @override
+  String get nuvioQualityUnknown => '自動';
+
+  @override
+  String get nuvioRepoAdded => '已新增儲存庫';
+
+  @override
+  String get nuvioRepoEmpty => '尚未新增 Nuvio 外掛儲存庫。';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '已啟用 $enabled/$total';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return '重新整理失敗：$error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => '儲存庫已重新整理';
+
+  @override
+  String get nuvioReposLabel => '外掛儲存庫';
+
+  @override
+  String get nuvioRunTest => '執行測試';
+
+  @override
+  String get nuvioRunningTest => '執行中…';
+
+  @override
+  String get nuvioScriptUrlLabel => '腳本網址 (.js)';
+
+  @override
+  String get nuvioSelectScraper => '選擇外掛';
+
+  @override
+  String get nuvioSettingsLabel => '外掛設定';
+
+  @override
+  String get nuvioSourceModeDirectUrl => '直接 .js 網址';
+
+  @override
+  String get nuvioSourceModeInstalled => '已安裝外掛';
+
+  @override
+  String get nuvioStatActive => '啟用';
+
+  @override
+  String get nuvioStatPlugins => '外掛';
+
+  @override
+  String get nuvioStatRepos => '儲存庫';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count 個串流 · $ms 毫秒';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle => '取得 Stremio 模式連結時一併執行已啟用的 Nuvio 外掛';
+
+  @override
+  String get nuvioStremioModeToggle => '在 Stremio 模式中啟用';
+
+  @override
+  String get nuvioTestPlugin => '測試外掛程式';
+
+  @override
+  String get nuvioTimedOut => '逾時';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioGroupByRepo => '依儲存庫分組爬取器';
+
+  @override
+  String get nuvioStremioMode => '在 Stremio 連結中顯示 Nuvio';
+
+  @override
+  String get nuvioMaxConcurrent => '最大並行外掛數';
+
+  @override
+  String get nuvioRepoInstructions => '貼上儲存庫網址以安裝其中的擷取器。';
+
+  @override
+  String get nuvioRepositoryUrl => '儲存庫網址';
+
+  @override
+  String get nuvioAddRepository => '新增儲存庫';
+
+  @override
+  String get nuvioRemoveRepository => '移除儲存庫？';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '要移除 $name 和其中的擷取器嗎？';
+  }
+
+  @override
+  String get nuvioActionFailed => '無法完成操作。';
+
+  @override
+  String get nuvioNoSettings => '此擷取器未傳回設定。';
+
+  @override
+  String get nuvioTestScraper => '測試';
+
+  @override
+  String get nuvioNoStreams => '找不到串流。';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return '串流：$count · 最高畫質：$quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return '擷取器：$count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count 天前';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count 小時前';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count 分鐘前';
+  }
+
+  @override
+  String get nuvioJustNow => '剛剛';
+
+  @override
+  String get nuvioScraperSettings => '設定';
+
+  @override
+  String get nuvioInvalidNumber => '請輸入有效數字。';
+
+  @override
+  String get nuvioTesterTitle => '外掛測試';
+
+  @override
+  String get nuvioTesterLimit => '限時 15 秒';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return '要求標頭：$count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中嘗試其他擷取器，或檢查儲存庫是否為最新版本。';
+
+  @override
+  String get sectionPlayerAppearance => '播放器外觀';
+
+  @override
+  String get playerUiStyle => '播放器介面';
+
+  @override
+  String get playerUiClassic => '經典';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => '玻璃模糊';
+
+  @override
+  String get playerGlassBlurHelp => '適用於 Nuvio Larp。';
+
+  @override
+  String get playerGlassLive => '即時';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return '預計 $time 結束';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return '第$episode集';
+  }
 }

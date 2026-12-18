@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart' as media;
+import 'package:watch_app/features/player/engine/z_types.dart' as media;
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/player_controller.dart';
 import 'package:watch_app/features/player/player_screen.dart';
 
@@ -20,7 +21,7 @@ class _Streams implements media.PlayerStream {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Player implements media.Player {
+class _Player implements ZPlayer {
   @override
   final stream = _Streams();
   @override
@@ -44,6 +45,22 @@ class _Controller implements PlayerCubit {
 void main() {
   setUp(() => sl.registerSingleton<PlaybackPrefs>(_Prefs()));
   tearDown(() => sl.reset());
+
+  testWidgets('Glass can place the timestamp off the seek row', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PlayerSeekBar(
+          controller: _Controller(),
+          duration: const Duration(seconds: 100),
+          onInteract: () {},
+          showTimestamp: false,
+        ),
+      ),
+    ));
+
+    expect(find.textContaining(' / '), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+  });
 
   for (final direction in TextDirection.values) {
     testWidgets('timeline stays left to right in $direction', (tester) async {

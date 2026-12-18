@@ -3,6 +3,7 @@ import 'profile_sources_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 
 import '../../core/app_mode.dart';
@@ -11,6 +12,7 @@ import '../../core/lnreader/lnreader_manager.dart';
 import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/mihon/mihon_manager.dart';
 import '../../core/models/provider_info.dart';
+import '../../core/nuvio/nuvio_manager.dart';
 import '../../core/provider/cloudstream_provider.dart';
 import '../../core/provider/provider_manager.dart';
 import '../../core/provider/provider_registry.dart';
@@ -30,8 +32,10 @@ import 'stremio_sources_screen.dart';
 import 'lnreader_sources_screen.dart';
 import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
+import 'nuvio_sources_screen.dart';
 import 'zangetsu_sources_screen.dart';
 import '../../l10n/l10n.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 const Widget _kChevron = Icon(
   Icons.chevron_right_rounded,
@@ -60,7 +64,10 @@ class ProvidersHubScreen extends StatefulWidget {
 
 class _ProvidersHubScreenState extends State<ProvidersHubScreen> {
   Future<void> _open(Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    await Navigator.push(
+      context,
+      SettingsContainerExpandRoute(builder: (_) => screen),
+    );
     if (mounted) setState(() {});
   }
 
@@ -176,7 +183,10 @@ class _HubPhoneView extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.providers),
+      appBar: floatingGlassPageAppBar(
+        settingsAppBar(context.l10n.providers),
+        keepBottom: false,
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         children: [
@@ -237,6 +247,20 @@ class _HubPhoneView extends StatelessWidget {
             updateCount: zUpdates,
             onTap: () => open(const ZangetsuSourcesScreen()),
           ),
+          if (sl.isRegistered<NuvioManager>()) ...[
+            const SizedBox(height: 12),
+            _EcoRow(
+              icon: Icons.extension_outlined,
+              title: context.l10n.nuvioPluginsTitle,
+              desc: context.l10n.nuvioRepoInstructions,
+              info: context.l10n.nuvioScraperCount(
+                sl<NuvioManager>().scrapers.length,
+              ),
+              active: false,
+              updateCount: 0,
+              onTap: () => open(const NuvioSourcesScreen()),
+            ),
+          ],
           if (sl.isRegistered<StremioManager>()) ...[
             const SizedBox(height: 12),
             _EcoRow(
@@ -582,7 +606,10 @@ class _HubTvView extends StatefulWidget {
 
 class _HubTvViewState extends State<_HubTvView> {
   Future<void> _open(Widget screen) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    await Navigator.push(
+      context,
+      SettingsContainerExpandRoute(builder: (_) => screen),
+    );
     if (mounted) setState(() {});
   }
 
@@ -700,9 +727,11 @@ class _HubTvViewState extends State<_HubTvView> {
             Expanded(
               child: FocusTraversalGroup(
                 child: ListView(
-                  // Focus rings scale slightly past the card; don't clip them.
-                  clipBehavior: Clip.none,
-                  padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+                  // Clip to the list's own box: the page is a little taller than
+                  // the TV screen, so it scrolls, and unclipped rows slid over the
+                  // header and hid Back and the title. The top/side padding
+                  // leaves room for the focus ring instead.
+                  padding: const EdgeInsets.fromLTRB(40, 12, 40, 48),
                   children: [
                     if (mangayomi != null)
                       row(
@@ -719,6 +748,16 @@ class _HubTvViewState extends State<_HubTvView> {
                       tint: AppColors.accent,
                       onTap: () => _open(const ZangetsuSourcesScreen()),
                     ),
+                    if (sl.isRegistered<NuvioManager>())
+                      row(
+                        icon: Icons.extension_outlined,
+                        title: context.l10n.nuvioPluginsTitle,
+                        subtitle: context.l10n.nuvioScraperCount(
+                          sl<NuvioManager>().scrapers.length,
+                        ),
+                        tint: AppColors.accent,
+                        onTap: () => _open(const NuvioSourcesScreen()),
+                      ),
                     if (sl.isRegistered<StremioManager>())
                       row(
                         icon: Icons.movie_filter_outlined,

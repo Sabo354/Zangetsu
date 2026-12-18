@@ -150,6 +150,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get filter => 'تصفية';
 
   @override
+  String get bookmarked => 'Bookmarked';
+
+  @override
+  String get bookmarkChapter => 'Bookmark chapter';
+
+  @override
+  String get removeChapterBookmark => 'Remove chapter bookmark';
+
+  @override
+  String get noBookmarkedChapters => 'No bookmarked chapters';
+
+  @override
   String get connect => 'اتصال';
 
   @override
@@ -1163,6 +1175,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fit => 'ملاءمة';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'الخلفية';
 
   @override
@@ -1851,6 +1866,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String get turnAllOff => 'إيقاف الكل';
 
   @override
+  String get turnedOn => 'Turned on';
+
+  @override
+  String get moreSources => 'More sources';
+
+  @override
+  String get findASource => 'Find a source';
+
+  @override
+  String get infoAndSearch => 'Info & search';
+
+  @override
+  String sourcesOnCount(int on, int total) {
+    return 'Pick where search looks · $on of $total on';
+  }
+
+  @override
   String get extensionsUpdated => 'تم تحديث الإضافات';
 
   @override
@@ -2139,6 +2171,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get offlineBody => 'تحقق من اتصالك وأعد المحاولة.';
+
+  @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
 
   @override
   String get changeStatus => 'تغيير الحالة';
@@ -6145,5 +6183,544 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
+  }
+
+  @override
+  String get bufferSectionPrefetch => 'الجلب المسبق والتخزين المؤقت';
+
+  @override
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return 'التالي · $secondsث';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return 'ح $number';
+  }
+
+  @override
+  String get nextEpisodeCountdown => 'عدّاد الحلقة التالية';
+
+  @override
+  String get showNextEpisodePopup => 'إظهار نافذة الحلقة التالية';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return 'متبقي $minutes د';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return 'متبقي $hours س $minutes د';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return 'متبقي $hours س';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return 'م$season ح$episode';
+  }
+
+  @override
+  String get seekbarStyle => 'نمط شريط التمرير';
+
+  @override
+  String get seekbarStyleWavy => 'متموج';
+
+  @override
+  String get seekbarStyleNormal => 'عادي';
+
+  @override
+  String get settingsAccountConnectivity => 'الحساب والاتصال';
+
+  @override
+  String get settingsContentMedia => 'المحتوى والوسائط';
+
+  @override
+  String get settingsPlaybackPlayer => 'التشغيل والمشغّل';
+
+  @override
+  String get settingsPersonalisation => 'التخصيص';
+
+  @override
+  String get settingsGeneral => 'عام';
+
+  @override
+  String get settingsProfiles => 'الملفات الشخصية';
+
+  @override
+  String get settingsAccountName => 'حساب Zangetsu';
+
+  @override
+  String get settingsConnectedServices => 'الخدمات المتصلة';
+
+  @override
+  String get settingsTvRemote => 'التحكم بالتلفاز';
+
+  @override
+  String get settingsPlayerAppearance => 'مظهر المشغّل';
+
+  @override
+  String get settingsGesturesControls => 'الإيماءات والتحكم';
+
+  @override
+  String get settingsPlayerEngine => 'محرك المشغّل';
+
+  @override
+  String get settingsMangaReader => 'قارئ المانغا';
+
+  @override
+  String get settingsNovelReader => 'قارئ الروايات';
+
+  @override
+  String get settingsAppearance => 'المظهر';
+
+  @override
+  String get settingsPosterAppearance => 'مظهر الملصقات';
+
+  @override
+  String get settingsPrivacyAdvanced => 'الخصوصية والإعدادات المتقدمة';
+
+  @override
+  String get settingsPerformance => 'Performance';
+
+  @override
+  String get performanceMode => 'Performance mode';
+
+  @override
+  String get performanceModeSubtitle =>
+      'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.';
+
+  @override
+  String get performanceModeDialogTitle => 'Turn on Performance mode?';
+
+  @override
+  String get performanceModeDialogBody =>
+      'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.';
+
+  @override
+  String get performanceModeTurnOn => 'Turn on';
+
+  @override
+  String get settingsAutoSkip => 'التخطي التلقائي';
+
+  @override
+  String get settingsEpisodeTransitions => 'الانتقال بين الحلقات';
+
+  @override
+  String get settingsContentWarnings => 'تحذيرات المحتوى';
+
+  @override
+  String get settingsNetwork => 'الشبكة';
+
+  @override
+  String get settingsDiagnostics => 'التشخيص';
+
+  @override
+  String get settingsSourcePriority => 'أولوية المصادر';
+
+  @override
+  String get settingsAppFace => 'الأيقونة وشاشة البدء واللافتة';
+
+  @override
+  String get settingsBackgroundColour => 'لون الخلفية';
+
+  @override
+  String get settingsAdaptiveColour => 'اللون التكيفي';
+
+  @override
+  String get settingsTitleArtwork => 'شعار العنوان';
+
+  @override
+  String get settingsAppFont => 'خط التطبيق';
+
+  @override
+  String get settingsReverseEpisodes => 'أحدث الحلقات أولاً';
+
+  @override
+  String get settingsManageDownloads => 'إدارة التنزيلات';
+
+  @override
+  String get settingsManageSources => 'إدارة المصادر';
+
+  @override
+  String get settingsSignInToSync => 'سجّل الدخول للمزامنة';
+
+  @override
+  String get settingsProfileCurrent => 'الملف الشخصي الحالي';
+
+  @override
+  String get settingsSearchKeywords => 'تفضيلات خيارات إعدادات';
+
+  @override
+  String get settingsPreview => 'معاينة';
+
+  @override
+  String get settingsPosterShape => 'شكل الملصق';
+
+  @override
+  String get settingsPortraitSize => 'حجم البطاقة العمودية';
+
+  @override
+  String get settingsLandscapeSize => 'حجم البطاقة الأفقية';
+
+  @override
+  String get settingsTitlePlacement => 'موضع العنوان';
+
+  @override
+  String get settingsInsideImage => 'داخل الصورة';
+
+  @override
+  String get settingsBelowImage => 'تحت الصورة';
+
+  @override
+  String get settingsPosterLabels => 'تسميات الملصق';
+
+  @override
+  String get settingsPosterAudioLabel => 'تسمية الترجمة والدبلجة';
+
+  @override
+  String get settingsPosterAdultLabel => 'تصنيف ‎18+';
+
+  @override
+  String get settingsPosterProgress => 'تقدم المشاهدة';
+
+  @override
+  String get settingsHomeBanner => 'لافتة الصفحة الرئيسية';
+
+  @override
+  String get settingsNavigationStyle => 'نمط التنقل';
+
+  @override
+  String get settingsGlassQuality => 'جودة التأثير الزجاجي';
+
+  @override
+  String get settingsGlassBlur => 'تمويه الخلفية';
+
+  @override
+  String get settingsNavVisibility => 'عتامة شريط التنقل';
+
+  @override
+  String get settingsGlassTint => 'صبغة الزجاج';
+
+  @override
+  String get settingsSourceLimit => 'المصادر التي ستُجرّب';
+
+  @override
+  String get settingsUnpinSources => 'إلغاء تثبيت كل المصادر';
+
+  @override
+  String get settingsWatchTracking => 'تتبّع المشاهدة';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'اعرض تحذيرات المحتوى المتاحة عند بدء فيلم أو حلقة.';
+
+  @override
+  String get settingsCreateBackup => 'إنشاء نسخة احتياطية';
+
+  @override
+  String get settingsRestoreBackup => 'استعادة نسخة احتياطية';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'اسأل عند بدء التشغيل';
+
+  @override
+  String get settingsAddProfile => 'إضافة ملف شخصي';
+
+  @override
+  String get settingsEditProfile => 'تعديل الملف الشخصي';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'تجريبي';
+
+  @override
+  String get nuvioEnable => 'تفعيل إضافات Nuvio';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'طي المستودع';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'تقليل الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'زيادة الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'تحديد عدد إضافات Nuvio التي تعمل في وقت واحد';
+
+  @override
+  String get nuvioConcurrencyToggle => 'الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'إزالة \"$name\" وجميع مستخرجاته؟';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'سجلات وحدة التحكم ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'الحلقة';
+
+  @override
+  String get nuvioExpandRepo => 'توسيع المستودع';
+
+  @override
+  String get nuvioGlobalToggle => 'تفعيل إضافات Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'السماح لمستخرجات JS المفعّلة أثناء البحث عن البث';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'تجميع الإضافات حسب المستودع في وضع Stremio';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'تجميع الإضافات حسب المستودع';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'الترويسات: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'رابط Manifest';
+
+  @override
+  String get nuvioMediaTypeTv => 'مسلسل';
+
+  @override
+  String get nuvioNoConsoleLogs => 'لا يوجد إخراج وحدة تحكم';
+
+  @override
+  String get nuvioNoStreamsReturned => 'لم يتم إرجاع أي روابط';
+
+  @override
+  String get nuvioPluginSettings => 'إعدادات الإضافة';
+
+  @override
+  String get nuvioPlugins => 'إضافات Nuvio';
+
+  @override
+  String get nuvioQualityUnknown => 'تلقائي';
+
+  @override
+  String get nuvioRepoAdded => 'تمت إضافة المستودع';
+
+  @override
+  String get nuvioRepoEmpty => 'لم تتم إضافة مستودعات Nuvio بعد.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled من $total مفعّلة';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'فشل التحديث: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'تم تحديث المستودع';
+
+  @override
+  String get nuvioReposLabel => 'المستودعات';
+
+  @override
+  String get nuvioRunTest => 'تشغيل الاختبار';
+
+  @override
+  String get nuvioRunningTest => 'قيد التشغيل…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'رابط السكربت (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'اختر إضافة';
+
+  @override
+  String get nuvioSettingsLabel => 'إعدادات الإضافات';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'رابط .js مباشر';
+
+  @override
+  String get nuvioSourceModeInstalled => 'إضافة مثبّتة';
+
+  @override
+  String get nuvioStatActive => 'المفعّلة';
+
+  @override
+  String get nuvioStatPlugins => 'الإضافات';
+
+  @override
+  String get nuvioStatRepos => 'المستودعات';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count رابط · $ms مللي ثانية';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'تضمين إضافات Nuvio المفعلة عند جلب روابط وضع Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'التفعيل في وضع Stremio';
+
+  @override
+  String get nuvioTestPlugin => 'اختبار الإضافة';
+
+  @override
+  String get nuvioTimedOut => 'انتهت المهلة';
+
+  @override
+  String get nuvioTmdbIdLabel => 'معرّف TMDB';
+
+  @override
+  String get nuvioGroupByRepo => 'تجميع المكوّنات حسب المستودع';
+
+  @override
+  String get nuvioStremioMode => 'إظهار Nuvio في روابط Stremio';
+
+  @override
+  String get nuvioMaxConcurrent => 'الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'ألصق رابط المستودع لتثبيت أدوات الاستخراج الخاصة به.';
+
+  @override
+  String get nuvioRepositoryUrl => 'رابط المستودع';
+
+  @override
+  String get nuvioAddRepository => 'إضافة مستودع';
+
+  @override
+  String get nuvioRemoveRepository => 'إزالة المستودع؟';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'هل تريد إزالة $name وأدوات الاستخراج الخاصة به؟';
+  }
+
+  @override
+  String get nuvioActionFailed => 'تعذّر إكمال الإجراء.';
+
+  @override
+  String get nuvioNoSettings => 'لم ترجع أداة الاستخراج أي إعدادات.';
+
+  @override
+  String get nuvioTestScraper => 'اختبار';
+
+  @override
+  String get nuvioNoStreams => 'لم يُعثر على تدفقات.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'التدفقات: $count · أفضل جودة: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'أدوات الاستخراج: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return 'قبل $count يوم';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return 'قبل $count ساعة';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return 'قبل $count دقيقة';
+  }
+
+  @override
+  String get nuvioJustNow => 'الآن';
+
+  @override
+  String get nuvioScraperSettings => 'الإعدادات';
+
+  @override
+  String get nuvioInvalidNumber => 'أدخل رقمًا صالحًا.';
+
+  @override
+  String get nuvioTesterTitle => 'اختبار الإضافات';
+
+  @override
+  String get nuvioTesterLimit => 'حد 15 ثانية';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'الترويسات: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'جرّب أداة استخراج أخرى أو تحقّق من تحديث المستودع في إضافات Nuvio.';
+
+  @override
+  String get sectionPlayerAppearance => 'مظهر المشغّل';
+
+  @override
+  String get playerUiStyle => 'واجهة المشغل';
+
+  @override
+  String get playerUiClassic => 'كلاسيكي';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'تمويه الزجاج';
+
+  @override
+  String get playerGlassBlurHelp => 'ينطبق على Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'مباشر';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'ينتهي عند $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'الحلقة $episode';
   }
 }

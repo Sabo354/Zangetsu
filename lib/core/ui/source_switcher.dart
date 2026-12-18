@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
@@ -17,6 +19,7 @@ import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
 import '../playback/pinned_sources.dart';
 import '../models/provider_info.dart';
+import '../nuvio/nuvio_models.dart';
 import '../playback/playback_prefs.dart';
 import '../profiles/profile_source_filter.dart';
 import '../provider/cloudstream_provider.dart';
@@ -471,7 +474,7 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
   bool isMangayomi(String id) => id.startsWith('mg:');
   final zangetsu = [
     for (final r in rows)
-      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id)) r,
+      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id) && !isNuvioId(r.id)) r,
   ];
   final cs = [
     for (final r in rows)
@@ -485,11 +488,16 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
     for (final r in rows)
       if (isMangayomi(r.id)) r,
   ];
+  final nuvio = [
+    for (final r in rows)
+      if (isNuvioId(r.id)) r,
+  ];
   return [
     if (zangetsu.isNotEmpty) (title: 'Zangetsu', rows: zangetsu),
     if (cs.isNotEmpty) (title: 'CloudStream', rows: cs),
     if (ani.isNotEmpty) (title: 'Aniyomi', rows: ani),
     if (mangayomi.isNotEmpty) (title: 'Mangayomi', rows: mangayomi),
+    if (nuvio.isNotEmpty) (title: 'Nuvio Plugins', rows: nuvio),
   ];
 }
 
@@ -750,9 +758,14 @@ class SourceSwitcher extends StatelessWidget {
     void Function(String id)? onPick,
     VoidCallback? onAutoResolve,
     bool autoSelected = false,
+    List<({String id, String label, String? repo, String? icon})>
+        extraMovieRows = const [],
   }) {
     final mode = sl<ContentModeCubit>().state;
     final b = filterBucketsForMode(_buckets(), mode);
+    if (!mode.isReading && extraMovieRows.isNotEmpty) {
+      b.movies.addAll(extraMovieRows);
+    }
 
     // The "All" tab is the tallest; size the sheet to it (so it's compact for a
     // few sources) but cap at 85% screen — TabBarView needs a bounded height.
@@ -1098,7 +1111,12 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
               rows: mode == ContentMode.manga ? b.manga : b.novel,
             ),
           ]
-        : [(title: 'Sources', rows: video), (title: 'NSFW', rows: b.nsfw)];
+        : [
+            (title: 'Sources', rows: video.where((row) => !isNuvioId(row.id)).toList()),
+            if (b.movies.any((row) => isNuvioId(row.id)))
+              (title: 'Nuvio Plugins', rows: b.movies.where((row) => isNuvioId(row.id)).toList()),
+            (title: 'NSFW', rows: b.nsfw),
+          ];
     // Pinned first (in pin order, from any bucket); drop them from the category
     // groups below so they aren't listed twice.
     final pinnedIds = PinnedSources.notifier.value;

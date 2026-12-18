@@ -47,6 +47,10 @@
 	"more": "More",
 	"info": "Info",
 	"filter": "Filter",
+	"bookmarked": "Bookmarked",
+	"bookmarkChapter": "Bookmark chapter",
+	"removeChapterBookmark": "Remove chapter bookmark",
+	"noBookmarkedChapters": "No bookmarked chapters",
 	"connect": "Connect",
 	"disconnect": "Disconnect",
 	"signIn": "Sign in",
@@ -449,6 +453,7 @@
 	"copyUPIID": "Copy UPI ID",
 	"readingMode": "Reading mode",
 	"fit": "Fit",
+	"paperPageTurn": "Paper turn (single-page only)",
 	"background": "Background",
 	"colourFilter": "Colour filter",
 	"orientationLock": "Orientation lock",
@@ -672,6 +677,12 @@
 	"someSourcesDonTProvideGenres": "some sources don't provide genres",
 	"searchInSources": "Search in sources",
 	"turnAllOff": "Turn all off",
+	"turnedOn": "Turned on",
+	"moreSources": "More sources",
+	"findASource": "Find a source",
+	"infoAndSearch": "Info & search",
+	"sourcesOnCount": "Pick where search looks · {on} of {total} on",
+	"@sourcesOnCount": {"placeholders": {"on": {"type": "int"}, "total": {"type": "int"}}},
 	"extensionsUpdated": "Extensions updated",
 	"incognito": "Incognito",
 	"reconnectToSync": "Reconnect to sync",
@@ -766,6 +777,8 @@
 	"failedToLoadThisTitle": "Failed to load this title",
 	"offlineTitle": "You're offline",
 	"offlineBody": "Check your connection and try again.",
+	"backOnline": "Back online",
+	"noInternet": "No internet connection",
 	"changeStatus": "Change status",
 	"tracking": "Tracking",
 	"noEpisodesAvailableFromThisSource": "No episodes available from this source",
@@ -3338,6 +3351,285 @@
 		"placeholders": {
 			"percent": {
 				"type": "int"
+			}
+		}
+	},
+	"bufferSectionPrefetch": "Prefetch & pre-caching",
+	"cacheNextEpisodeEarly": "Cache next episode early",
+	"cacheNextEpisodeEarlyDescription": "Get the next episode ready near the end of this one so it starts faster. Uses a little data.",
+	"nextUpHeader": "UP NEXT · {seconds}s",
+	"@nextUpHeader": {
+		"placeholders": {
+			"seconds": {
+				"type": "int"
+			}
+		}
+	},
+	"nextUpEpisodePrefix": "Ep {number}",
+	"@nextUpEpisodePrefix": {
+		"placeholders": {
+			"number": {
+				"type": "String"
+			}
+		}
+	},
+	"nextEpisodeCountdown": "Next Episode countdown",
+	"showNextEpisodePopup": "Show Next Episode popup",
+	"showNextEpisodePopupDescription": "Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.",
+	"remainingMinutesLeft": "{minutes}m left",
+	"@remainingMinutesLeft": {
+		"placeholders": {
+			"minutes": {
+				"type": "int"
+			}
+		}
+	},
+	"remainingHoursMinutesLeft": "{hours}h {minutes}m left",
+	"@remainingHoursMinutesLeft": {
+		"placeholders": {
+			"hours": {
+				"type": "int"
+			},
+			"minutes": {
+				"type": "int"
+			}
+		}
+	},
+	"remainingHoursLeft": "{hours}h left",
+	"@remainingHoursLeft": {
+		"placeholders": {
+			"hours": {
+				"type": "int"
+			}
+		}
+	},
+	"continueSeasonEpisode": "S{season} E{episode}",
+	"@continueSeasonEpisode": {
+		"placeholders": {
+			"season": {
+				"type": "int"
+			},
+			"episode": {
+				"type": "String"
+			}
+		}
+	},
+	"seekbarStyle": "Seekbar style",
+	"seekbarStyleWavy": "Wavy",
+	"seekbarStyleNormal": "Normal",
+  "settingsAccountConnectivity": "Account & connectivity",
+  "settingsContentMedia": "Content & media",
+  "settingsPlaybackPlayer": "Playback & player",
+  "settingsPersonalisation": "Personalisation",
+  "settingsGeneral": "General",
+  "settingsProfiles": "Profiles",
+  "settingsAccountName": "Zangetsu account",
+  "settingsConnectedServices": "Connected services",
+  "settingsTvRemote": "TV remote",
+  "settingsPlayerAppearance": "Player appearance",
+  "settingsGesturesControls": "Gestures & controls",
+  "settingsPlayerEngine": "Player engine",
+  "settingsMangaReader": "Manga reader",
+  "settingsNovelReader": "Novel reader",
+  "settingsAppearance": "Appearance",
+  "settingsPosterAppearance": "Poster appearance",
+  "settingsPrivacyAdvanced": "Privacy & advanced",
+  "settingsPerformance": "Performance",
+  "performanceMode": "Performance mode",
+  "performanceModeSubtitle": "Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.",
+  "performanceModeDialogTitle": "Turn on Performance mode?",
+  "performanceModeDialogBody": "This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.",
+  "performanceModeTurnOn": "Turn on",
+  "settingsAutoSkip": "Auto-skip",
+  "settingsEpisodeTransitions": "Episode transitions",
+  "settingsContentWarnings": "Content warnings",
+  "settingsNetwork": "Network",
+  "settingsDiagnostics": "Diagnostics",
+  "settingsSourcePriority": "Source priority",
+  "settingsAppFace": "Icon, splash & banner",
+  "settingsBackgroundColour": "Background colour",
+  "settingsAdaptiveColour": "Adaptive colour",
+  "settingsTitleArtwork": "Title artwork",
+  "settingsAppFont": "App font",
+  "settingsReverseEpisodes": "Newest episodes first",
+  "settingsManageDownloads": "Manage downloads",
+  "settingsManageSources": "Manage sources",
+  "settingsSignInToSync": "Sign in to sync",
+  "settingsProfileCurrent": "Current profile",
+  "settingsSearchKeywords": "preferences options configure",
+  "settingsPreview": "Preview",
+  "settingsPosterShape": "Poster shape",
+  "settingsPortraitSize": "Portrait card size",
+  "settingsLandscapeSize": "Landscape card size",
+  "settingsTitlePlacement": "Title placement",
+  "settingsInsideImage": "Inside image",
+  "settingsBelowImage": "Below image",
+  "settingsPosterLabels": "Poster labels",
+  "settingsPosterAudioLabel": "Sub / dub label",
+  "settingsPosterAdultLabel": "18+ rating",
+  "settingsPosterProgress": "Watch progress",
+  "settingsHomeBanner": "Home banner",
+  "settingsNavigationStyle": "Navigation style",
+  "settingsGlassQuality": "Glass quality",
+  "settingsGlassBlur": "Blur background",
+  "settingsNavVisibility": "Navigation bar opacity",
+  "settingsGlassTint": "Glass tint",
+  "settingsSourceLimit": "Sources to try",
+  "settingsUnpinSources": "Unpin all sources",
+  "settingsWatchTracking": "Watch tracking",
+  "settingsContentWarningsDescription": "Show available content warnings when a movie or episode starts.",
+  "settingsCreateBackup": "Create a backup",
+  "settingsRestoreBackup": "Restore a backup",
+  "settingsProfileAskOnLaunch": "Ask on launch",
+  "settingsAddProfile": "Add profile",
+  "settingsEditProfile": "Edit profile",
+	"nuvioPluginsTitle": "Nuvio Plugins",
+	"nuvioBeta": "Beta",
+	"nuvioEnable": "Enable Nuvio Plugins",
+	"nuvioAddRepoHint": "https://…/manifest.json",
+	"nuvioBetaBadge": "BETA",
+	"nuvioCollapseRepo": "Collapse repository",
+	"nuvioConcurrencyDecrease": "Decrease max concurrent plugins",
+	"nuvioConcurrencyIncrease": "Increase max concurrent plugins",
+	"nuvioConcurrencySubtitle": "Limit how many Nuvio plugins run simultaneously",
+	"nuvioConcurrencyToggle": "Max Concurrent Plugins",
+	"nuvioConfirmRemoveRepo": "Remove \"{name}\" and all of its scrapers?",
+	"@nuvioConfirmRemoveRepo": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioConsoleLogs": "Console logs ({count})",
+	"@nuvioConsoleLogs": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioEpisodeLabel": "Episode",
+	"nuvioExpandRepo": "Expand repository",
+	"nuvioGlobalToggle": "Enable Nuvio Plugins",
+	"nuvioGlobalToggleSubtitle": "Allow enabled JS scrapers during stream lookup",
+	"nuvioGroupByRepoSubtitle": "Group plugins by repository in Stremio Mode",
+	"nuvioGroupByRepoToggle": "Group Plugins by Repository",
+	"nuvioHeadersLabel": "Headers: {headers}",
+	"@nuvioHeadersLabel": {
+		"placeholders": {
+			"headers": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioManifestUrlLabel": "Manifest URL",
+	"nuvioMediaTypeTv": "TV Series",
+	"nuvioNoConsoleLogs": "No console output",
+	"nuvioNoStreamsReturned": "No streams returned",
+	"nuvioPluginSettings": "Plugin settings",
+	"nuvioPlugins": "Nuvio Plugins",
+	"nuvioQualityUnknown": "Auto",
+	"nuvioRepoAdded": "Repository added",
+	"nuvioRepoEmpty": "No Nuvio repositories added yet.",
+	"nuvioRepoEnabledCount": "{enabled}/{total} enabled",
+	"@nuvioRepoEnabledCount": {
+		"placeholders": {
+			"enabled": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioRepoRefreshFailed": "Refresh failed: {error}",
+	"@nuvioRepoRefreshFailed": {
+		"placeholders": {
+			"error": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioRepoRefreshed": "Repository refreshed",
+	"nuvioReposLabel": "REPOSITORIES",
+	"nuvioRunTest": "Run test",
+	"nuvioRunningTest": "Running…",
+	"nuvioScriptUrlLabel": "Script URL (.js)",
+	"nuvioSelectScraper": "Select scraper",
+	"nuvioSettingsLabel": "PLUGIN SETTINGS",
+	"nuvioSourceModeDirectUrl": "Direct .js URL",
+	"nuvioSourceModeInstalled": "Installed scraper",
+	"nuvioStatActive": "Active",
+	"nuvioStatPlugins": "Plugins",
+	"nuvioStatRepos": "Repos",
+	"nuvioStreamsSummary": "{count} stream(s) · {ms} ms",
+	"@nuvioStreamsSummary": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			},
+			"ms": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioStremioModeSubtitle": "Include enabled Nuvio plugins when fetching Stremio Mode links",
+	"nuvioStremioModeToggle": "Enable in Stremio Mode",
+	"nuvioTestPlugin": "Test plugin",
+	"nuvioTimedOut": "Timed out",
+	"nuvioTmdbIdLabel": "TMDB ID",
+	"nuvioGroupByRepo": "Group scrapers by repository",
+	"nuvioStremioMode": "Show Nuvio in Stremio links",
+	"nuvioMaxConcurrent": "Max concurrent plugins",
+	"nuvioRepoInstructions": "Paste a repository URL to install its scrapers.",
+	"nuvioRepositoryUrl": "Repository URL",
+	"nuvioAddRepository": "Add repository",
+	"nuvioRemoveRepository": "Remove repository?",
+	"nuvioRemoveMessage": "Remove {name} and its scrapers?",
+	"@nuvioRemoveMessage": {"placeholders": {"name": {"type": "String"}}},
+	"nuvioActionFailed": "Could not complete the action.",
+	"nuvioNoSettings": "This scraper returned no settings.",
+	"nuvioTestScraper": "Test",
+	"nuvioNoStreams": "No streams found.",
+	"nuvioTestResults": "Streams: {count} · Best quality: {quality}",
+	"@nuvioTestResults": {"placeholders": {"count": {"type": "int"}, "quality": {"type": "String"}}},
+	"nuvioScraperCount": "Scrapers: {count}",
+	"@nuvioScraperCount": {"placeholders": {"count": {"type": "int"}}},
+	"nuvioDaysAgo": "{count} d ago",
+	"@nuvioDaysAgo": {"placeholders": {"count": {"type": "int"}}},
+	"nuvioHoursAgo": "{count} h ago",
+	"@nuvioHoursAgo": {"placeholders": {"count": {"type": "int"}}},
+	"nuvioMinutesAgo": "{count} min ago",
+	"@nuvioMinutesAgo": {"placeholders": {"count": {"type": "int"}}},
+	"nuvioJustNow": "Just now",
+	"nuvioScraperSettings": "Settings",
+	"nuvioInvalidNumber": "Enter a valid number.",
+	"nuvioTesterTitle": "Plugin tester",
+	"nuvioTesterLimit": "15-second limit",
+	"nuvioTesterHeaders": "Headers: {count}",
+	"@nuvioTesterHeaders": {"placeholders": {"count": {"type": "int"}}},
+	"nuvioTvPlaybackHint": "In Nuvio Plugins, try another scraper or check that the repository is up to date.",
+	"sectionPlayerAppearance": "Player Appearance",
+	"playerUiStyle": "Player UI",
+	"playerUiClassic": "Classic",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Glass blur",
+	"playerGlassBlurHelp": "Applies to Nuvio Larp.",
+	"playerGlassLive": "Live",
+	"playerGlassEndsAt": "Ends at {time}",
+	"@playerGlassEndsAt": {
+		"placeholders": {
+			"time": {
+				"type": "String"
+			}
+		}
+	},
+	"playerGlassEpisode": "E{episode}",
+	"@playerGlassEpisode": {
+		"placeholders": {
+			"episode": {
+				"type": "String"
 			}
 		}
 	}
