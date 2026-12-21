@@ -12,7 +12,7 @@ import '../../core/playback/category_store.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/reading/read_store.dart';
 import '../../core/reading/unread_counts.dart';
-import '../../core/repository/catalogue_repository.dart';
+import '../../core/playback/source_health_store.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
@@ -27,18 +27,25 @@ class MigrateScreen extends StatefulWidget {
 
   final List<MediaItem> items;
 
-  static Future<void> open(BuildContext context, List<MediaItem> items) {
+  static Future<void> open(
+    BuildContext context,
+    List<MediaItem> items, {
+    bool anyType = false,
+  }) {
     final list = [
       for (final m in items)
-        if (m.type == ProviderType.manga || m.type == ProviderType.novel) m,
+        if (anyType ||
+            m.type == ProviderType.manga ||
+            m.type == ProviderType.novel)
+          m,
     ];
     if (list.isEmpty) {
       showGlobalSnack('Migrieren geht nur bei Mangas und Romanen');
       return Future.value();
     }
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => MigrateScreen(items: list)),
-    );
+    return Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => MigrateScreen(items: list)));
   }
 
   @override
@@ -95,6 +102,7 @@ class _MigrateScreenState extends State<MigrateScreen> {
     final q = _query.text.trim();
     if (q.isEmpty) return;
     final gen = ++_gen;
+    final candidates = _queryVariants(q);
     final sources = _sourcesFor(_current);
     setState(() {
       _results = [for (final s in sources) _SourceResult(s.id, s.name)];
@@ -104,14 +112,33 @@ class _MigrateScreenState extends State<MigrateScreen> {
       while (next < _results.length) {
         if (gen != _gen || !mounted) return;
         final r = _results[next++];
-        try {
-          final found = await sl<CatalogueRepository>()
-              .search(q, sourceId: r.id)
-              .timeout(const Duration(seconds: 25));
-          r.items = found.take(8).toList();
-        } catch (_) {
-          r.failed = true;
+        // Same path as the normal source search: straight to the source
+        // repository. Going through the catalogue router sent the search to
+        // the metadata catalogue whenever Zangetsu Mode was on, which ignores
+        // the source and so found nothing anywhere.
+        var failed = false;
+        for (final cand in candidates) {
+          if (gen != _gen || !mounted) return;
+          try {
+            final res = await sl<SourceRepository>()
+                .searchStatus(cand, sourceId: r.id, cache: true)
+                .timeout(const Duration(seconds: 40));
+            if (res.items.isNotEmpty) {
+              r.items = res.items.take(12).toList();
+              failed = false;
+              break;
+            }
+            failed =
+                res.outcome != SourceOutcome.ok &&
+                res.outcome != SourceOutcome.empty;
+            // A source that is down won't answer a shorter title either.
+            if (failed) break;
+          } catch (_) {
+            failed = true;
+            break;
+          }
         }
+        r.failed = failed && r.items.isEmpty;
         r.loading = false;
         if (gen == _gen && mounted) setState(() {});
       }
@@ -120,6 +147,28 @@ class _MigrateScreenState extends State<MigrateScreen> {
     for (var i = 0; i < 4; i++) {
       unawaited(worker());
     }
+  }
+
+  /// The title as typed first, then looser forms (Mihon's "smart search"
+  /// idea): sources often know a title only by its main part, without
+  /// brackets, subtitles or punctuation.
+  static List<String> _queryVariants(String q) {
+    final out = <String>[q];
+    void add(String v) {
+      v = v.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (v.length >= 3 && !out.contains(v)) out.add(v);
+    }
+
+    final noBrackets = q
+        .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]|\{[^}]*\}'), ' ')
+        .trim();
+    add(noBrackets);
+    final head = noBrackets.split(RegExp(r'\s[-–—|:]\s|[:：|]')).first;
+    add(head);
+    add(head.replaceAll(RegExp(r"[^\p{L}\p{N}\s']", unicode: true), ' '));
+    final words = head.split(RegExp(r'\s+'));
+    if (words.length > 3) add(words.take(3).join(' '));
+    return out.take(4).toList();
   }
 
   void _next() {
@@ -135,7 +184,7 @@ class _MigrateScreenState extends State<MigrateScreen> {
     final cached = DetailDiskCache.read(m.sourceId, m.url)?.episodes;
     if (cached != null && cached.isNotEmpty) return cached;
     try {
-      return await sl<CatalogueRepository>()
+      return await sl<SourceRepository>()
           .episodes(m.url, sourceId: m.sourceId)
           .timeout(const Duration(seconds: 45));
     } catch (_) {
@@ -161,7 +210,10 @@ class _MigrateScreenState extends State<MigrateScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Nach „${_sourceName(target.sourceId)}“', style: AppText.title),
+                Text(
+                  'Nach „${_sourceName(target.sourceId)}“',
+                  style: AppText.title,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   '${_current.title}  →  ${target.title}',

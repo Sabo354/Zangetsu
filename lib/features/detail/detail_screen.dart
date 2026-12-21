@@ -139,6 +139,7 @@ import '../../core/ui/source_switcher.dart';
 import '../sources/zangetsu_sources_screen.dart';
 import '../../core/zmode/match_store.dart';
 import '../../core/zmode/zmode_ids.dart';
+import '../migrate/migrate_screen.dart';
 import '../../core/aniyomi/aniyomi_image_provider.dart';
 import '../../core/mihon/mihon_image_provider.dart';
 import '../../core/ui/badge.dart';
@@ -966,6 +967,18 @@ class _DetailViewState extends State<_DetailView>
   /// Open the "Add to List" status sheet (Plan / Watching / Completed / Paused
   /// / Dropped / Remove). Works locally for any title; for anime with a MAL id
   /// and AniList connected, the choice is also pushed to AniList.
+
+  Future<void> _migrate(MediaDetail detail) async {
+    // The detail already knows it is a manga/novel; the list entry's own
+    // type can be stale, so skip the type check.
+    await MigrateScreen.open(context, [widget.item], anyType: true);
+    if (!mounted) return;
+    setState(() {
+      _status = _listStatus.statusOf(widget.item);
+      _inMyList = _status != null || _myList.contains(widget.item);
+    });
+  }
+
   Future<void> _openListSheet(MediaDetail detail) async {
     await showListStatusSheet(
       context,
@@ -1617,13 +1630,19 @@ class _DetailViewState extends State<_DetailView>
         manager: manager,
         ref: ref,
         title: title,
-        nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
-          tmdbId: detail.tmdbId, imdbId: detail.imdbId, malId: detail.malId,
-          isTv: detail.tmdbIsTv ? true : null,
-          season: episodes[index].season,
-          episode: seasonEpisodeOf(episodes, episodes[index]) ?? episodes[index].number?.toInt(),
-          title: detail.title,
-        ) : null,
+        nuvioHints: nuvioLinksAvailable
+            ? StremioNuvioHints(
+                tmdbId: detail.tmdbId,
+                imdbId: detail.imdbId,
+                malId: detail.malId,
+                isTv: detail.tmdbIsTv ? true : null,
+                season: episodes[index].season,
+                episode:
+                    seasonEpisodeOf(episodes, episodes[index]) ??
+                    episodes[index].number?.toInt(),
+                title: detail.title,
+              )
+            : null,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
       );
@@ -3361,6 +3380,17 @@ class _DetailViewState extends State<_DetailView>
                               ? context.l10n.trackedEditStatusScoreProgress
                               : context.l10n.syncStatusScoreProgress,
                           onTap: () => _openTrackingSheet(detail),
+                        ),
+                      // Mihon-style: move this library title to another
+                      // source straight from its page.
+                      if (isReading &&
+                          _inMyList &&
+                          !ZmodeIds.isZ(widget.item.url))
+                        _IconAction(
+                          icon: Icons.swap_horiz_rounded,
+                          label: 'Migrieren',
+                          tooltip: 'In andere Quelle migrieren',
+                          onTap: () => _migrate(detail),
                         ),
                       _IconAction(
                         icon: Icons.ios_share_rounded,
