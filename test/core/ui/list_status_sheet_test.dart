@@ -26,6 +26,12 @@ import 'package:watch_app/features/auth/auth_cubit.dart';
 /// Minimal in-memory [MyListStore] stand-in — no Hive box needed.
 class _FakeMyListStore implements MyListStore {
   @override
+  List<MediaItem> all() => const [];
+
+  @override
+  String get profileId => 'default';
+
+  @override
   noSuchMethod(Invocation i) => super.noSuchMethod(i);
 
   bool _inList = false;

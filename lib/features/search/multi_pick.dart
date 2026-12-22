@@ -5,6 +5,7 @@ import '../../core/mode/content_mode.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/playback/category_store.dart';
+import '../../core/playback/library_index.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
@@ -38,6 +39,13 @@ Future<bool> addPickedToLibrary(
           .toList()
         ..sort((a, b) => a.position.compareTo(b.position));
   final chosen = <String>{};
+  final index = LibraryIndex.instance;
+  final doubles = {
+    if (index != null)
+      for (final m in items)
+        if (index.stateOf(m) == SavedState.otherSource) m,
+  };
+  var skipDoubles = true;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -46,31 +54,46 @@ Future<bool> addPickedToLibrary(
         title: Text('${items.length} Titel hinzufügen', style: AppText.title),
         content: SizedBox(
           width: double.maxFinite,
-          child: cats.isEmpty
-              ? Text(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              if (doubles.isNotEmpty)
+                CheckboxListTile(
+                  value: skipDoubles,
+                  activeColor: AppColors.accent,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    doubles.length == 1
+                        ? '1 Titel überspringen'
+                        : '${doubles.length} Titel überspringen',
+                  ),
+                  subtitle: const Text(
+                    'Schon aus einer anderen Quelle gespeichert',
+                  ),
+                  onChanged: (v) => setLocal(() => skipDoubles = v ?? true),
+                ),
+              if (cats.isEmpty)
+                Text(
                   'Du hast noch keine Kategorien. Die Titel kommen in '
                   'deine Liste (ohne Kategorie).',
                   style: AppText.body,
-                )
-              : ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final c in cats)
-                      CheckboxListTile(
-                        value: chosen.contains(c.id),
-                        activeColor: AppColors.accent,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(c.name),
-                        onChanged: (v) => setLocal(() {
-                          if (v == true) {
-                            chosen.add(c.id);
-                          } else {
-                            chosen.remove(c.id);
-                          }
-                        }),
-                      ),
-                  ],
                 ),
+              for (final c in cats)
+                CheckboxListTile(
+                  value: chosen.contains(c.id),
+                  activeColor: AppColors.accent,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(c.name),
+                  onChanged: (v) => setLocal(() {
+                    if (v == true) {
+                      chosen.add(c.id);
+                    } else {
+                      chosen.remove(c.id);
+                    }
+                  }),
+                ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -87,6 +110,16 @@ Future<bool> addPickedToLibrary(
     ),
   );
   if (ok != true) return false;
+  if (skipDoubles && doubles.isNotEmpty) {
+    items = [
+      for (final m in items)
+        if (!doubles.contains(m)) m,
+    ];
+    if (items.isEmpty) {
+      showGlobalSnack('Nichts hinzugefügt, alles war schon gespeichert');
+      return true;
+    }
+  }
   final added = await sl<MyListStore>().addAll(items);
   if (chosen.isNotEmpty) {
     final kindOfCat = {for (final c in cats) c.id: c.kind};

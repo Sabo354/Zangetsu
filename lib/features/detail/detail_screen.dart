@@ -19,6 +19,8 @@ import '../player/engine/z_types.dart' show Media;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/playback/library_index.dart';
+import '../search/duplicate_guard.dart';
 import '../../core/zmode/season_chain.dart';
 import '../../core/zmode/metadata_provider_prefs.dart';
 import '../../core/ui/adaptive_layout.dart';
@@ -696,6 +698,11 @@ class _DetailViewState extends State<_DetailView>
   late WatchStatus? _status = _listStatus.statusOf(widget.item);
   late bool _inMyList = _status != null || _myList.contains(widget.item);
 
+  /// Saved from another source already: playing or reading must not quietly
+  /// add a second entry. Adding it by hand still works (and asks first).
+  bool get _savedElsewhere =>
+      LibraryIndex.instance?.stateOf(widget.item) == SavedState.otherSource;
+
   // ── Trailer (metadata-API lookup) ─────────────────────────────────────────
   // Resolved lazily once per detail load and cached so the hero player doesn't
   // refetch on every rebuild. Yields a YouTube id or null; once it resolves the
@@ -739,6 +746,11 @@ class _DetailViewState extends State<_DetailView>
     if (!sl<AppMode>().isTv) {
       _loadLogo();
       _loadTmdbBanner();
+    }
+    if (!sl<AppMode>().isTv && !_inMyList) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showDuplicateHint(context, widget.item);
+      });
     }
     _schedulePlayerWarmup();
     // Discord Rich Presence: "Looking at <title>" while this detail is open.
@@ -1958,6 +1970,7 @@ class _DetailViewState extends State<_DetailView>
       if (sl<AuthCubit>().state.isLoggedIn &&
           sl<PlaybackPrefs>().autoAddToMyList &&
           !IncognitoMode.on &&
+          !_savedElsewhere &&
           !_myList.contains(widget.item)) {
         _myList.add(widget.item);
         // Manga is filed by the user's own categories: reading a title must
@@ -1976,6 +1989,7 @@ class _DetailViewState extends State<_DetailView>
     if (sl<AuthCubit>().state.isLoggedIn &&
         sl<PlaybackPrefs>().autoAddToMyList &&
         !IncognitoMode.on &&
+        !_savedElsewhere &&
         !_myList.contains(widget.item)) {
       _myList.add(widget.item);
       _listStatus.setStatus(widget.item, WatchStatus.watching);

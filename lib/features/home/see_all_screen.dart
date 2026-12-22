@@ -402,6 +402,7 @@ class _SeeAllScreenState extends State<SeeAllScreen>
                             title: item.title,
                             logoItem: item,
                             surface: widget.surface,
+                            markSaved: widget.multiPick,
                             imageUrl: item.cover,
                             wideImageUrl: item.banner,
                             genres: item.genres,

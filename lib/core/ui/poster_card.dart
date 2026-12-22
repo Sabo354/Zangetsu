@@ -12,6 +12,7 @@ import '../stremio/stremio_poster_shape.dart';
 import '../playback/playback_prefs.dart';
 
 import 'adaptive_layout.dart';
+import 'saved_cover_mark.dart';
 import 'image_fade.dart';
 import '../aniyomi/aniyomi_image_provider.dart';
 import '../mihon/mihon_image_provider.dart';
@@ -48,6 +49,7 @@ class PosterCard extends StatefulWidget {
     this.topRightBadge,
     this.wideOverride,
     this.surface,
+    this.markSaved = false,
   });
   final String title;
   final String? imageUrl;
@@ -97,6 +99,10 @@ class PosterCard extends StatefulWidget {
   /// original poster — used by the settings preview, where showing the user's
   /// live service would hide the very card style they are tuning.
   final CustomPosterSurface? surface;
+
+  /// Sabo: mark the cover when [logoItem] is already in the library. For
+  /// search and browse rows only — in the library itself it says nothing.
+  final bool markSaved;
 
   /// When false, omit an external title. An inside-image title still follows
   /// the saved placement setting, including TV cards.
@@ -392,6 +398,19 @@ class _PosterCardState extends State<PosterCard> {
     final showAdult =
         !hideLabels && prefs?.posterAdultBadge == true && widget.isAdult;
     final hasRightBadges = showGenre || showAdult;
+    final hasTopRightBadges =
+        !hideLabels &&
+        (widget.topRightBadge != null ||
+            (widget.qualityBadge != null &&
+                (prefs?.posterQualityBadge ?? true)) ||
+            (widget.scoreBadge != null &&
+                widget.qualityBadge == null &&
+                (prefs?.posterScoreBadge ?? true)));
+    final hasTopLeftBadges =
+        !hideLabels &&
+        ((widget.topLeftBadge != null &&
+                (prefs?.posterBehindBadge ?? true)) ||
+            (widget.dubBadge != null && (prefs?.posterAudioBadge ?? true)));
     final bottomBadges = Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -502,13 +521,12 @@ class _PosterCardState extends State<PosterCard> {
                         const DecoratedBox(
                           decoration: BoxDecoration(gradient: _posterTextScrim),
                         ),
-                      if (!hideLabels &&
-                          (widget.topRightBadge != null ||
-                          (widget.qualityBadge != null &&
-                              (prefs?.posterQualityBadge ?? true)) ||
-                          (widget.scoreBadge != null &&
-                              widget.qualityBadge == null &&
-                              (prefs?.posterScoreBadge ?? true))))
+                      if (widget.markSaved && widget.logoItem != null)
+                        SavedCoverMark(
+                          item: widget.logoItem!,
+                          belowBadges: hasTopRightBadges || hasTopLeftBadges,
+                        ),
+                      if (hasTopRightBadges)
                         Positioned(
                           top: 6,
                           right: 6,
@@ -532,11 +550,7 @@ class _PosterCardState extends State<PosterCard> {
                             ],
                           ),
                         ),
-                      if (!hideLabels &&
-                          ((widget.topLeftBadge != null &&
-                              (prefs?.posterBehindBadge ?? true)) ||
-                          (widget.dubBadge != null &&
-                              (prefs?.posterAudioBadge ?? true))))
+                      if (hasTopLeftBadges)
                         Positioned(
                           top: 6,
                           left: 6,

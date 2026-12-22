@@ -792,6 +792,7 @@ class SourceCatalogueHomeContentState
         title: item.title,
         logoItem: item,
         surface: CustomPosterSurface.home,
+        markSaved: true,
         imageUrl: item.cover,
         headers: item.coverHeaders,
         cellWidth: posterRowWidth(context),

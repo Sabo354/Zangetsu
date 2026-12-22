@@ -68,6 +68,7 @@ import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
 import '../search/bloc/search_state.dart';
 import '../search/search_target.dart';
+import '../search/duplicate_guard.dart';
 import '../search/multi_pick.dart';
 
 /// Dedicated search screen pushed from the Home header search icon.
@@ -841,6 +842,10 @@ class _SearchViewState extends State<_SearchView>
       onOpenDetail: () => _openDetail(item),
       onToggleMyList: () async {
         if (!requireLogin(context, action: 'add to My List')) {
+          return _myList.contains(item);
+        }
+        if (!_myList.contains(item) &&
+            !await confirmNotDuplicate(context, item)) {
           return _myList.contains(item);
         }
         await _myList.toggle(item);
@@ -2460,6 +2465,7 @@ class _SearchViewState extends State<_SearchView>
                             title: item.title,
                             logoItem: item,
                             surface: CustomPosterSurface.search,
+                            markSaved: true,
                             imageUrl: item.cover,
                             wideImageUrl: item.banner,
                             genres: item.genres,
@@ -2533,6 +2539,7 @@ class _SearchViewState extends State<_SearchView>
                   title: item.title,
                   logoItem: item,
                   surface: CustomPosterSurface.search,
+                  markSaved: true,
                   imageUrl: item.cover,
                   wideImageUrl: item.banner,
                   genres: item.genres,
@@ -2779,6 +2786,7 @@ class _SearchViewState extends State<_SearchView>
             title: item.title,
             logoItem: item,
             surface: CustomPosterSurface.search,
+            markSaved: true,
             imageUrl: item.cover,
             wideImageUrl: item.banner,
             genres: item.genres,
@@ -2831,6 +2839,7 @@ class _SearchViewState extends State<_SearchView>
                 title: item.title,
                 logoItem: item,
                 surface: CustomPosterSurface.search,
+                markSaved: true,
                 imageUrl: item.cover,
                 wideImageUrl: item.banner,
                 genres: item.genres,
@@ -3026,6 +3035,7 @@ class _SearchViewState extends State<_SearchView>
                     title: item.title,
                     logoItem: item,
                     surface: CustomPosterSurface.search,
+                    markSaved: true,
                     imageUrl: item.cover,
                     wideImageUrl: item.banner,
                     genres: item.genres,

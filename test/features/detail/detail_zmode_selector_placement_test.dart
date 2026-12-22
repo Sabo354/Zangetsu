@@ -212,6 +212,12 @@ class _FakeTitlePrefs extends TitlePrefsStore {
 
 class _FakeMyListStore implements MyListStore {
   @override
+  List<MediaItem> all() => const [];
+
+  @override
+  String get profileId => 'default';
+
+  @override
   noSuchMethod(Invocation i) => super.noSuchMethod(i);
   // Added with the on-demand resolver: SourceMatcher now asks whether a JS
   // provider is loaded before searching it. These fakes are already "loaded".

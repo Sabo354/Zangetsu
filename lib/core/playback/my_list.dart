@@ -260,6 +260,9 @@ class MyListStore {
   final void Function(String key, String? statusName)? _onStatusPulled;
   final String? Function()? _currentProfileId;
   String get _profileId => _currentProfileId?.call() ?? kDefaultProfileId;
+
+  /// Scope of the current list reads, including derived UI caches.
+  String get profileId => _profileId;
   String? _remoteProfileId(String id) => id == kDefaultProfileId ? null : id;
 
   /// Bumped whenever the contents change (toggle / cloud pull / clear) so

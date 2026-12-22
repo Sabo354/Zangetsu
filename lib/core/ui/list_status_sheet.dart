@@ -11,6 +11,7 @@ import '../playback/list_status_store.dart';
 import '../playback/category_store.dart';
 import '../playback/series_groups.dart';
 import '../../features/home/series_sheet.dart';
+import '../../features/search/duplicate_guard.dart';
 import 'category_picker_sheet.dart';
 import '../../features/auth/auth_screens.dart' show requireLogin;
 import '../playback/my_list.dart';
@@ -62,6 +63,13 @@ Future<void> showListStatusSheet(
   final statusStore = sl<ListStatusStore>();
   final current = statusStore.statusOf(item);
   final inList = current != null || myList.contains(item);
+
+  // Sabo: already saved from another source? Ask before making a second entry.
+  if (!inList && !await confirmNotDuplicate(context, item)) {
+    onChanged?.call();
+    return;
+  }
+  if (!context.mounted) return;
 
   // Single source of truth for "is this a reading title" — derived from the
   // ITEM, not the global content mode. The label (below) and the tracker

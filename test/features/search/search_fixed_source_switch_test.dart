@@ -190,6 +190,9 @@ class _FakeStremioProvider extends StremioProvider {
 
 class _FakeMyListStore implements MyListStore {
   @override
+  String get profileId => 'default';
+
+  @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
   @override
   List<MediaItem> all() => const [];

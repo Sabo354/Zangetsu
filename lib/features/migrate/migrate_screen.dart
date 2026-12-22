@@ -23,9 +23,24 @@ import '../../core/ui/poster_card.dart';
 /// move it there — read progress (by chapter number) and categories come
 /// along, the old entry is removed (or kept, when copying).
 class MigrateScreen extends StatefulWidget {
-  const MigrateScreen({super.key, required this.items});
+  const MigrateScreen({super.key, required this.items, this.target});
 
   final List<MediaItem> items;
+
+  /// Where to move the (single) title, when that is already known. Skips the
+  /// source search and goes straight to the "what to take along" sheet.
+  final MediaItem? target;
+
+  /// Moves [old] onto [target] without searching for it first.
+  static Future<void> openFor(
+    BuildContext context,
+    MediaItem old,
+    MediaItem target,
+  ) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MigrateScreen(items: [old], target: target),
+    ),
+  );
 
   static Future<void> open(
     BuildContext context,
@@ -73,7 +88,21 @@ class _MigrateScreenState extends State<MigrateScreen> {
   @override
   void initState() {
     super.initState();
-    _startFor(_current);
+    final target = widget.target;
+    if (target == null) {
+      _startFor(_current);
+      return;
+    }
+    _query.text = _current.title;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _pick(target);
+      // Cancelled or failed: nothing else to do on this page. (On success
+      // _pick has already closed it.)
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    });
   }
 
   @override
@@ -370,7 +399,7 @@ class _MigrateScreenState extends State<MigrateScreen> {
                   ),
                 ),
               ),
-              if (_results.isEmpty)
+              if (_results.isEmpty && widget.target == null)
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
