@@ -8,6 +8,14 @@ import 'package:watch_app/core/ui/nav_prefs.dart';
 import 'package:watch_app/core/zmode/zmode_prefs.dart';
 import 'package:watch_app/features/shell/pill_dock.dart';
 
+/// Upstream's default dock. Sabo's has six tabs, which fill the bar.
+const _fourTabs = [
+  DockTab.home,
+  DockTab.myList,
+  DockTab.sources,
+  DockTab.profile,
+];
+
 void main() {
   late DockTab active;
   late bool collapsed;
@@ -21,7 +29,7 @@ void main() {
     double width = 360,
     double textScale = 1,
     TextDirection direction = TextDirection.ltr,
-    List<DockTab> tabs = NavPrefs.defaultTabs,
+    List<DockTab> tabs = _fourTabs,
     bool modes = true,
     bool haptics = true,
   }) async {
@@ -199,7 +207,7 @@ void main() {
 
   testWidgets('every mode can be picked, with three tabs too', (tester) async {
     for (final tabs in [
-      NavPrefs.defaultTabs,
+      _fourTabs,
       const [DockTab.home, DockTab.sources, DockTab.profile],
     ]) {
       for (final (name, mode, kind) in [
@@ -438,6 +446,6 @@ void main() {
   testWidgets('drops the mode button when there are no modes', (tester) async {
     await pump(tester, modes: false);
     expect(find.byKey(const ValueKey('pillMode')), findsNothing);
-    expect(cells(), findsNWidgets(NavPrefs.defaultTabs.length));
+    expect(cells(), findsNWidgets(_fourTabs.length));
   });
 }

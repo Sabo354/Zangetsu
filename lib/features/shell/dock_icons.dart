@@ -92,7 +92,7 @@ final Path _seal = Path()
     for (var i = 0; i < 20; i++)
       Offset.fromDirection(
             i * math.pi / 10 - math.pi / 2,
-            i.isEven ? 9.2 : 7.5,
+            i.isEven ? 8.6 : 7.1,
           ) +
           const Offset(12, 12),
   ], true);

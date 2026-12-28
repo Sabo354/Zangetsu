@@ -251,7 +251,7 @@ void main() {
   Future<void> startSelecting(WidgetTester t) async {
     await t.tap(find.byIcon(Icons.more_vert_rounded));
     await t.pumpAndSettle();
-    await t.tap(find.text('Select'));
+    await t.tap(find.text('Auswählen'));
     await t.pumpAndSettle();
   }
 
@@ -260,16 +260,16 @@ void main() {
     await openList(t);
 
     await startSelecting(t);
-    expect(find.text('0 selected'), findsOneWidget);
+    expect(find.text('0 ausgewählt'), findsOneWidget);
     // Tapping ticks the card instead of opening the title.
     await t.tap(find.text('Alpha Show'));
     await t.tap(find.text('Beta Show'));
     await t.pumpAndSettle();
-    expect(find.text('2 selected'), findsOneWidget);
+    expect(find.text('2 ausgewählt'), findsOneWidget);
 
     await t.tap(find.byIcon(Icons.delete_outline_rounded));
     await t.pumpAndSettle();
-    expect(find.text('Remove 2 titles?'), findsOneWidget);
+    expect(find.text('2 Titel entfernen?'), findsOneWidget);
     await t.tap(find.text('Remove'));
     await t.pumpAndSettle();
 
@@ -288,18 +288,19 @@ void main() {
     await openList(t);
 
     await startSelecting(t);
-    await t.tap(find.text('Select all'));
+    await t.tap(find.byIcon(Icons.more_vert_rounded));
     await t.pumpAndSettle();
-    expect(find.text('3 selected'), findsOneWidget);
-    expect(find.text('Deselect all'), findsOneWidget);
+    await t.tap(find.text('Alle auswählen'));
+    await t.pumpAndSettle();
+    expect(find.text('3 ausgewählt'), findsOneWidget);
 
     await t.tap(find.byIcon(Icons.delete_outline_rounded));
     await t.pumpAndSettle();
-    expect(find.text('Remove 3 titles?'), findsOneWidget);
+    expect(find.text('3 Titel entfernen?'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
     // Cancelling the dialog deletes nothing and keeps the ticks.
-    expect(find.text('3 selected'), findsOneWidget);
+    expect(find.text('3 ausgewählt'), findsOneWidget);
 
     await t.tap(find.byIcon(Icons.close_rounded));
     await t.pumpAndSettle();
@@ -326,13 +327,29 @@ void main() {
     expect(shellBackIntercepted.value, isFalse);
   });
 
+  testWidgets('long-press starts select mode, unticking the last ends it', (
+    t,
+  ) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha, _beta]));
+    await openList(t);
+    await t.longPress(find.text('Alpha Show'));
+    await t.pumpAndSettle();
+    expect(find.text('1 ausgewählt'), findsOneWidget);
+    expect(shellBackIntercepted.value, isTrue);
+
+    await t.tap(find.text('Alpha Show'));
+    await t.pumpAndSettle();
+    expect(find.text('Zangetsu List'), findsOneWidget);
+    expect(shellBackIntercepted.value, isFalse);
+  });
+
   testWidgets('switching dock tab ends select mode', (t) async {
     sl.registerSingleton<MyListStore>(_Store([_alpha, _beta]));
     final tab = ValueNotifier(DockTab.myList);
     addTearDown(tab.dispose);
     await openList(t, tab: tab);
     await startSelecting(t);
-    expect(find.text('0 selected'), findsOneWidget);
+    expect(find.text('0 ausgewählt'), findsOneWidget);
 
     tab.value = DockTab.home;
     await t.pumpAndSettle();
