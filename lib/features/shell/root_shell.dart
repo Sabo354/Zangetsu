@@ -26,7 +26,7 @@ import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
-import '../../core/ui/animation_prefs.dart';
+import '../../core/ui/ink_slash.dart';
 import '../../core/ui/liquid_nav_glass.dart';
 import '../../core/ui/performance_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
@@ -48,6 +48,7 @@ import '../home/search_screen.dart';
 import '../settings/settings_screen.dart';
 import 'dock_icons.dart';
 import 'mode_bar.dart';
+import 'pill_dock.dart';
 import '../../core/ui/dock_visibility.dart';
 import 'root_shell_tv.dart';
 
@@ -144,7 +145,12 @@ class _RootShellState extends State<RootShell>
   /// Whether the floating mode bar (Anime / Movie/TV / Manga / Novel) is
   /// showing above the dock. Z Mode only — the centre button that toggles it
   /// doesn't exist otherwise.
-  bool _modeBarOpen = false;
+  ///
+  /// A notifier, not setState: only the bar and the dimming need it, and
+  /// rebuilding the shell takes every mounted tab along.
+  final _modesOpen = ValueNotifier(false);
+  bool get _modeBarOpen => _modesOpen.value;
+  set _modeBarOpen(bool open) => _modesOpen.value = open;
 
   /// Falls back to an unregistered instance rather than throwing.
   ///
@@ -193,6 +199,7 @@ class _RootShellState extends State<RootShell>
     );
     _switch = CurvedAnimation(parent: _switchCtrl, curve: Curves.easeOutCubic);
     _navPrefs.addListener(_onTabsChanged);
+    PerformancePrefs.revision.addListener(_closeModes);
     ZModePrefs.revision.addListener(_onZMode);
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.addListener(_onProfileChanged);
@@ -249,6 +256,27 @@ class _RootShellState extends State<RootShell>
 
   /// The toggle changed: close the mode bar and, as a safety net, bounce off
   /// any tab that somehow stopped being visible.
+  /// Switches the content mode behind an ink slash. Picking the mode that is
+  /// already on just reloads it, with no slash.
+  Future<void> _pickMode(ContentMode mode, StreamKind kind) async {
+    Future<void> change() async {
+      await ZModePrefs.setStreamKind(kind);
+      await sl<ContentModeCubit>().setMode(mode);
+      if (mode != ContentMode.anime) sl<HomeCubit>().load(reset: true);
+    }
+
+    bool isOn(ContentMode m, StreamKind k) =>
+        m == mode && (m != ContentMode.anime || k == kind);
+    if (isOn(sl<ContentModeCubit>().state, ZModePrefs.streamKind)) {
+      return change();
+    }
+    await playInkSlash(
+      context,
+      label: modeChoices.firstWhere((c) => isOn(c.mode, c.kind)).label(context),
+      onCovered: change,
+    );
+  }
+
   void _onZMode() {
     if (!mounted) return;
     // TV returns [RootShellTv] from [build], but this State is still the
@@ -262,10 +290,14 @@ class _RootShellState extends State<RootShell>
     });
   }
 
+  /// The bar's style may have changed, and the next one must not start open.
+  void _closeModes() => _modeBarOpen = false;
+
   /// The dock was edited in Settings. If the tab we're on just got hidden,
   /// land somewhere that still exists instead of showing a page with no item.
   void _onTabsChanged() {
     if (!mounted) return;
+    _closeModes();
     final keepDockExpanded = _navPrefs.keepDockExpanded;
     if (keepDockExpanded != _keepDockExpanded) {
       _keepDockExpanded = keepDockExpanded;
@@ -285,6 +317,7 @@ class _RootShellState extends State<RootShell>
   @override
   void dispose() {
     _navPrefs.removeListener(_onTabsChanged);
+    PerformancePrefs.revision.removeListener(_closeModes);
     ZModePrefs.revision.removeListener(_onZMode);
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.removeListener(_onProfileChanged);
@@ -294,6 +327,7 @@ class _RootShellState extends State<RootShell>
     }
     _switchCtrl.dispose();
     _selectedTab.dispose();
+    _modesOpen.dispose();
     _searchFocusSignal.dispose();
     super.dispose();
   }
@@ -315,6 +349,12 @@ class _RootShellState extends State<RootShell>
   /// Only reached when Back would otherwise close the app — deep screens
   /// (detail, player, …) are pushed above this shell and pop normally.
   void _onBack() {
+    // Before the tab's own handler: the modes are on top of the tab.
+    if (_modeBarOpen && _effectiveNavStyle == NavBarStyle.pill) {
+      _modeBarOpen = false;
+      takeShellBack();
+      return;
+    }
     // A sub-page inside the current tab (an open Settings section, an active
     // search) owns this Back — its own PopScope handles it in the same event.
     // Both PopScopes share this route, so Flutter fires ours too; bail so we
@@ -394,14 +434,17 @@ class _RootShellState extends State<RootShell>
                     child: deferInactiveTabs ? _deferredHomePage : _homePage,
                   ),
                   DockTab.search => _searchPage,
-                  DockTab.myList => const MyListScreen(),
-                  DockTab.profile => const SettingsScreen(showBackButton: false),
+                  DockTab.myList => MyListScreen(activeDockTab: _selectedTab),
+                  DockTab.profile => const SettingsScreen(
+                    showBackButton: false,
+                  ),
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.
                   DockTab.downloads => const DownloadsScreen(showBack: false),
                   DockTab.history => HistoryScreen(
                     showBack: false,
                     initialIndex: sl<ContentModeCubit>().state.index,
+                    activeDockTab: _selectedTab,
                   ),
                   DockTab.sources => const BrowseSourcesScreen(),
                   DockTab.updates => const LibraryUpdatesScreen(
@@ -442,61 +485,75 @@ class _RootShellState extends State<RootShell>
           // Content runs under the floating dock (screens keep their own bottom
           // padding so the last row scrolls clear of it).
           extendBody: true,
-          body: NotificationListener<ScrollNotification>(
-            // One place, so no screen has to know the dock exists. Returns
-            // false throughout — it reads the scroll, never eats it.
-            onNotification: (notification) => DockScrollCollapse.onNotification(
-              notification,
-              enabled: !_keepDockExpanded,
-            ),
-            child: Builder(
-              builder: (context) {
-                final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
-                  context,
-                );
-                final visible = _visibleTabs();
-                return AnimatedBuilder(
-                  animation: _switch,
-                  builder: (context, child) {
-                    final v = _switch.value;
-                    // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
-                    return Opacity(
-                      opacity: 0.4 + 0.6 * v,
-                      child: Transform.translate(
-                        offset: Offset(0, (1 - v) * 20),
-                        child: child,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              NotificationListener<ScrollNotification>(
+                // One place, so no screen has to know the dock exists. Returns
+                // false throughout — it reads the scroll, never eats it.
+                onNotification: (notification) =>
+                    DockScrollCollapse.onNotification(
+                      notification,
+                      enabled: !_keepDockExpanded,
+                    ),
+                child: Builder(
+                  builder: (context) {
+                    final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
+                      context,
+                    );
+                    final visible = _visibleTabs();
+                    return AnimatedBuilder(
+                      animation: _switch,
+                      builder: (context, child) {
+                        final v = _switch.value;
+                        // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
+                        return Opacity(
+                          opacity: 0.4 + 0.6 * v,
+                          child: Transform.translate(
+                            offset: Offset(0, (1 - v) * 20),
+                            child: child,
+                          ),
+                        );
+                      },
+                      // RepaintBoundary → the page is a single cached layer the transition
+                      // just composites (opacity + translate), so no repaint per frame.
+                      child: RepaintBoundary(
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _selectedTab,
+                            ThemeController.revision,
+                          ]),
+                          builder: (context, _) => IndexedStack(
+                            // indexOf can be -1 for one frame if the mode flipped before
+                            // the listener ran; clamp rather than throw.
+                            index: math.max(0, visible.indexOf(_tab)),
+                            children: _pagesFor(
+                              visible,
+                              sl.isRegistered<ViewerProfileStore>()
+                                  ? sl<ViewerProfileStore>().dataProfileId
+                                  : 'default',
+                              deferInactiveTabs: deferInactiveTabs,
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },
-                  // RepaintBoundary → the page is a single cached layer the transition
-                  // just composites (opacity + translate), so no repaint per frame.
-                  child: RepaintBoundary(
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _selectedTab,
-                        ThemeController.revision,
-                      ]),
-                      builder: (context, _) => IndexedStack(
-                        // indexOf can be -1 for one frame if the mode flipped before
-                        // the listener ran; clamp rather than throw.
-                        index: math.max(0, visible.indexOf(_tab)),
-                        children: _pagesFor(
-                          visible,
-                          sl.isRegistered<ViewerProfileStore>()
-                              ? sl<ViewerProfileStore>().dataProfileId
-                              : 'default',
-                          deferInactiveTabs: deferInactiveTabs,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: _modesOpen,
+                builder: (context, open, _) => _PillModesBarrier(
+                  shown: open && _effectiveNavStyle == NavBarStyle.pill,
+                  onDismiss: () => _modeBarOpen = false,
+                ),
+              ),
+            ],
           ),
           bottomNavigationBar: ListenableBuilder(
             listenable: Listenable.merge([
               _selectedTab,
+              _modesOpen,
               dockHiddenBySection,
               HomeCataloguePrefs.revision,
               PerformancePrefs.revision,
@@ -520,13 +577,9 @@ class _RootShellState extends State<RootShell>
                         builder: (_, mode) => ModeBar(
                           open: _modeBarOpen,
                           current: (mode, ZModePrefs.streamKind),
-                          onPicked: (m, k) async {
-                            setState(() => _modeBarOpen = false);
-                            await ZModePrefs.setStreamKind(k);
-                            await sl<ContentModeCubit>().setMode(m);
-                            if (m != ContentMode.anime) {
-                              sl<HomeCubit>().load(reset: true);
-                            }
+                          onPicked: (m, k) {
+                            _modeBarOpen = false;
+                            unawaited(_pickMode(m, k));
                           },
                         ),
                       ),
@@ -594,13 +647,48 @@ class _RootShellState extends State<RootShell>
                                 glassBlurEnabled: _navPrefs.glassBlurEnabled,
                                 onSelected: _onTabSelected,
                                 modesEnabled: modesEnabled,
-                                onModeSelected: (mode, kind) async {
-                                  await ZModePrefs.setStreamKind(kind);
-                                  await sl<ContentModeCubit>().setMode(mode);
-                                  if (mode != ContentMode.anime) {
-                                    sl<HomeCubit>().load(reset: true);
-                                  }
-                                },
+                                onModeSelected: (mode, kind) =>
+                                    unawaited(_pickMode(mode, kind)),
+                              );
+                            }
+                            if (_effectiveNavStyle == NavBarStyle.pill) {
+                              return BlocBuilder<ContentModeCubit, ContentMode>(
+                                bloc: sl<ContentModeCubit>(),
+                                builder: (context, mode) => PillDock(
+                                  tabs: tabs,
+                                  active: _tab,
+                                  collapsed: effectiveCollapsed,
+                                  iconBuilder:
+                                      (
+                                        tab, {
+                                        required selected,
+                                        required color,
+                                      }) => _dockTabIcon(
+                                        tab,
+                                        selected: selected,
+                                        color: color,
+                                        size: 24,
+                                        photoSize: 22,
+                                      ),
+                                  onSelected: (tab) {
+                                    // The tabs stay usable under the open modes.
+                                    _modeBarOpen = false;
+                                    _onTabSelected(tab);
+                                  },
+                                  onProfileLongPress: () =>
+                                      unawaited(openProfileSwitcher(context)),
+                                  mode: modesEnabled
+                                      ? (mode, ZModePrefs.streamKind)
+                                      : null,
+                                  modesOpen: _modeBarOpen,
+                                  haptics: _navPrefs.pillHaptics,
+                                  onModeButton: () =>
+                                      _modeBarOpen = !_modeBarOpen,
+                                  onModeSelected: (m, k) {
+                                    _modeBarOpen = false;
+                                    unawaited(_pickMode(m, k));
+                                  },
+                                ),
                               );
                             }
                             return _FloatingDock(
@@ -617,9 +705,8 @@ class _RootShellState extends State<RootShell>
                                           mode,
                                           ZModePrefs.streamKind,
                                         ),
-                                        onTap: () => setState(() {
-                                          _modeBarOpen = !_modeBarOpen;
-                                        }),
+                                        onTap: () =>
+                                            _modeBarOpen = !_modeBarOpen,
                                       ),
                                     )
                                   : null,
@@ -637,6 +724,88 @@ class _RootShellState extends State<RootShell>
       ),
     );
   }
+}
+
+/// Dims the page while the pill bar's mode picker is open. A tap or a swipe on
+/// it only closes the picker, so it can't open the poster underneath.
+class _PillModesBarrier extends StatelessWidget {
+  const _PillModesBarrier({required this.shown, required this.onDismiss});
+
+  final bool shown;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => BlockSemantics(
+    // A screen reader shouldn't read on into the page that is dimmed.
+    blocking: shown,
+    child: IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          child: Semantics(
+            button: true,
+            label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onDismiss,
+              onVerticalDragStart: (_) => onDismiss(),
+              child: const ColoredBox(color: Color(0x73000000)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The person icon stands in for a profile that never picked an avatar.
+bool _hasPlainAvatar(ViewerProfile profile) =>
+    viewerProfileAvatarIcon(profile.avatar) == viewerProfileAvatarIcons.first;
+
+String? _dockPhotoUrl(ViewerProfile profile) => profilePhotoForFace(
+  profile: profile,
+  accountPhotoUrl: sl.isRegistered<AuthCubit>()
+      ? sl<AuthCubit>().state.avatarUrl
+      : null,
+);
+
+/// A tab's icon, or the profile's avatar. Shared by the glass and pill bars.
+///
+/// [hero] must be off for all but one copy of the avatar on screen.
+Widget _dockTabIcon(
+  DockTab tab, {
+  required bool selected,
+  required Color color,
+  bool hero = true,
+  double size = 23,
+  double photoSize = 26,
+}) {
+  final icon = DockIcon(
+    DockGlyph.forTab(tab),
+    color: color,
+    filled: selected,
+    size: size,
+  );
+  final profile =
+      tab == DockTab.profile && sl.isRegistered<ViewerProfileStore>()
+      ? sl<ViewerProfileStore>().activeProfile
+      : null;
+  if (profile == null) return icon;
+  final face = ProfileAvatarFace(
+    profile: profile,
+    photoUrl: _dockPhotoUrl(profile),
+    iconSize: 22,
+    photoDiameter: photoSize,
+    fallback: _hasPlainAvatar(profile)
+        ? icon
+        : Icon(viewerProfileAvatarIcon(profile.avatar), size: 22, color: color),
+  );
+  return hero ? Hero(tag: viewerProfileHeroTag(profile.id), child: face) : face;
 }
 
 /// Liquid-glass navigation tabs with a Cue mode menu on the right.
@@ -665,40 +834,13 @@ class _LiquidNavDock extends StatelessWidget {
   final bool modesEnabled;
   final void Function(ContentMode, StreamKind) onModeSelected;
 
-  Widget _icon(DockTab tab, {bool selected = false}) {
-    final color = selected ? AppColors.accent : AppColors.textPrimary;
-    if (tab == DockTab.profile) {
-      final profile = sl.isRegistered<ViewerProfileStore>()
-          ? sl<ViewerProfileStore>().activeProfile
-          : null;
-      if (profile != null) {
-        final avatar = ClipOval(
-          child: ProfileAvatarFace(
-            profile: profile,
-            photoUrl: profilePhotoForFace(
-              profile: profile,
-              accountPhotoUrl: sl.isRegistered<AuthCubit>()
-                  ? sl<AuthCubit>().state.avatarUrl
-                  : null,
-            ),
-            iconSize: 18,
-            photoDiameter: 26,
-          ),
-        );
-        // The glass indicator renders a second, selected copy of nearby tabs.
-        return selected
-            ? avatar
-            : Hero(tag: viewerProfileHeroTag(profile.id), child: avatar);
-      }
-      return Icon(Icons.person_outline_rounded, color: color);
-    }
-    final glyph = dockGlyphFor(tab);
-    if (glyph != null) {
-      return DockIcon(glyph, color: color, filled: selected, size: 23);
-    }
-    final icons = _iconFor(tab)!;
-    return Icon(selected ? icons.$2 : icons.$1, color: color);
-  }
+  Widget _icon(DockTab tab, {bool selected = false}) => _dockTabIcon(
+    tab,
+    selected: selected,
+    color: selected ? AppColors.accent : AppColors.textPrimary,
+    // The glass indicator renders a second, selected copy of nearby tabs.
+    hero: !selected,
+  );
 
   Widget _profileIconTab(
     BuildContext context,
@@ -724,6 +866,7 @@ class _LiquidNavDock extends StatelessWidget {
           glassColor: AppColors.settingsCard.withValues(alpha: 0.84),
           blur: 8,
         );
+    final menu = GlassMenuController();
     final glassTabs = [
       for (final tab in tabs)
         GlassTab(
@@ -746,34 +889,34 @@ class _LiquidNavDock extends StatelessWidget {
     final side = isTabletLayout(context)
         ? math.max(12.0, (MediaQuery.sizeOf(context).width - 520) / 2)
         : 12.0;
+    // The menu button sits at the end of the bar: on the left in Arabic. The
+    // bar pads itself by 4, so that side gives 4 back to reach the true edge.
+    final menuOnLeft = Directionality.of(context) == TextDirection.rtl;
+    final menuSide = modesEnabled ? side - 4 : side;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: 96 + bottomInset),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: EdgeInsets.only(
-            left: side,
-            right: side,
+            left: menuOnLeft ? menuSide : side,
+            right: menuOnLeft ? side : menuSide,
             bottom: bottomInset + 12,
           ),
-          child: Row(
+          child: Stack(
+            alignment: menuOnLeft
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
             children: [
-              Expanded(
-                child: _LiquidGlassTabBar(
-                  tabs: glassTabs,
-                  selectedIndex: tabs.indexOf(active).clamp(0, tabs.length - 1),
-                  collapsed: collapsed,
-                  modesEnabled: modesEnabled,
-                  quality: glassQuality,
-                  settings: glass,
-                  onTabSelected: (index) => onSelected(tabs[index]),
-                ),
-              ),
-              if (modesEnabled) ...[
-                const SizedBox(width: 8),
-                SizedBox(
+              // Only opens the menu: the button you see is the tab bar's own,
+              // so both are drawn as one piece of glass. Two pieces cost twice
+              // as much on every frame.
+              if (modesEnabled)
+                Container(
                   width: 56,
                   height: 56,
+                  // Lines up with the button, which the bar pads by 4.
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
                   child: GlassMenu(
                     menuAlignment: GlassMenuAlignment.bottomRight,
                     autoAdjustToScreen: true,
@@ -785,17 +928,9 @@ class _LiquidNavDock extends StatelessWidget {
                     settings: menuGlass,
                     selectionColor: AppColors.accent.withValues(alpha: 0.14),
                     enableInteractionGlow: false,
-                    semanticLabel: 'Change content mode',
-                    triggerBuilder: (context, toggleMenu) => GlassButton(
-                      icon: const Icon(Icons.menu_rounded),
-                      label: 'Change content mode',
-                      onTap: toggleMenu,
-                      width: 56,
-                      height: 56,
-                      quality: glassQuality,
-                      settings: glass,
-                      isStationary: true,
-                    ),
+                    controller: menu,
+                    triggerBuilder: (_, _) =>
+                        const SizedBox.square(dimension: 56),
                     items: [
                       for (final choice in modeChoices)
                         if (ZModePrefs.enabled ||
@@ -803,7 +938,11 @@ class _LiquidNavDock extends StatelessWidget {
                             choice.kind == StreamKind.anime)
                           GlassMenuItem(
                             title: choice.label(context),
-                            icon: Icon(choice.icon),
+                            icon: DockIcon(
+                              choice.icon,
+                              color: AppColors.textPrimary,
+                              size: 20,
+                            ),
                             trailing:
                                 choice.mode == sl<ContentModeCubit>().state &&
                                     (choice.mode != ContentMode.anime ||
@@ -829,7 +968,15 @@ class _LiquidNavDock extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
+              _LiquidGlassTabBar(
+                tabs: glassTabs,
+                selectedIndex: tabs.indexOf(active).clamp(0, tabs.length - 1),
+                collapsed: collapsed,
+                onMenuTap: modesEnabled ? menu.open : null,
+                quality: glassQuality,
+                settings: glass,
+                onTabSelected: (index) => onSelected(tabs[index]),
+              ),
             ],
           ),
         ),
@@ -843,7 +990,7 @@ class _LiquidGlassTabBar extends StatelessWidget {
     required this.tabs,
     required this.selectedIndex,
     required this.collapsed,
-    required this.modesEnabled,
+    required this.onMenuTap,
     required this.quality,
     required this.settings,
     required this.onTabSelected,
@@ -852,25 +999,35 @@ class _LiquidGlassTabBar extends StatelessWidget {
   final List<GlassTab> tabs;
   final int selectedIndex;
   final bool collapsed;
-  final bool modesEnabled;
+
+  /// Opens the content mode menu. Null hides its button.
+  final VoidCallback? onMenuTap;
   final GlassQuality quality;
   final LiquidGlassSettings settings;
   final ValueChanged<int> onTabSelected;
 
+  static const _expandedHeight = 60.0;
+  static const _collapsedHeight = 50.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final modesEnabled = onMenuTap != null;
+      final menuOnLeft = Directionality.of(context) == TextDirection.rtl;
+      const menuGap = 12.0;
       final compactWidth = math.min(
         constraints.maxWidth,
-        tabs.length * 52.0 + 8,
+        tabs.length * 52.0 +
+            8 +
+            (modesEnabled ? menuGap + _collapsedHeight : 0),
       );
       // Keep the missing mode button's 56px plus 8px gap out of the open bar.
       final expandedWidth = modesEnabled
           ? constraints.maxWidth
           : math.max(compactWidth, constraints.maxWidth - 64);
-      final reduceMotion =
-          !AnimationPrefs.listAnimations ||
-          MediaQuery.disableAnimationsOf(context);
+      // System reduce-motion and Performance mode only (main.dart folds the
+      // latter into this flag). "Animate lists" is about list reveals, not the dock.
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
       return TweenAnimationBuilder<double>(
         tween: Tween(end: collapsed ? 1 : 0),
         duration: reduceMotion
@@ -878,8 +1035,12 @@ class _LiquidGlassTabBar extends StatelessWidget {
             : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         builder: (context, progress, _) {
+          final height =
+              _expandedHeight + (_collapsedHeight - _expandedHeight) * progress;
           return Align(
-            alignment: modesEnabled ? Alignment.centerRight : Alignment.center,
+            alignment: modesEnabled
+                ? (menuOnLeft ? Alignment.centerLeft : Alignment.centerRight)
+                : Alignment.center,
             child: SizedBox(
               width: expandedWidth + (compactWidth - expandedWidth) * progress,
               child: GlassTabBar.bottom(
@@ -888,7 +1049,21 @@ class _LiquidGlassTabBar extends StatelessWidget {
                 onTabSelected: onTabSelected,
                 horizontalPadding: 4,
                 verticalPadding: 12 - 8 * progress,
-                barHeight: 60 - 10 * progress,
+                barHeight: height,
+                spacing: menuGap,
+                // As wide as the bar is tall, so it stays a circle.
+                extraButton: modesEnabled
+                    ? GlassTabBarExtraButton(
+                        icon: const Icon(Icons.menu_rounded),
+                        label: 'Change content mode',
+                        size: height,
+                        placement: menuOnLeft
+                            ? GlassExtraButtonPlacement.left
+                            : GlassExtraButtonPlacement.right,
+                        onTap: onMenuTap!,
+                      )
+                    : null,
+                blendAmount: 0,
                 barBorderRadius: 30,
                 tabPadding: const EdgeInsets.symmetric(horizontal: 2),
                 iconSize: 22,
@@ -960,8 +1135,7 @@ class _FloatingDock extends StatelessWidget {
       : _DockItem(
           labelOpacity: labels,
           label: t.localizedLabel(context),
-          glyph: dockGlyphFor(t),
-          icon: _iconFor(t),
+          glyph: DockGlyph.forTab(t),
           selected: active == t,
           onTap: () => onSelected(t),
         );
@@ -1122,15 +1296,6 @@ class _FloatingDock extends StatelessWidget {
   }
 }
 
-/// (outline, filled) Material icons for tabs with no hand-drawn glyph.
-(IconData, IconData)? _iconFor(DockTab t) => switch (t) {
-  DockTab.downloads => (Icons.download_outlined, Icons.download_rounded),
-  DockTab.history => (Icons.history_outlined, Icons.history_rounded),
-  DockTab.updates => (Icons.new_releases_outlined, Icons.new_releases_rounded),
-  DockTab.sources => (Icons.extension_outlined, Icons.extension_rounded),
-  _ => null,
-};
-
 /// A quick spring "pop" for a dock icon the moment its tab becomes selected
 /// (scale 0.7 → 1.0 with a soft overshoot). Deselection doesn't animate —
 /// the motion belongs to the tab you're landing on.
@@ -1157,7 +1322,6 @@ class _DockItem extends StatelessWidget {
   const _DockItem({
     required this.label,
     required this.glyph,
-    required this.icon,
     required this.selected,
     required this.onTap,
     this.labelOpacity = 1,
@@ -1169,11 +1333,7 @@ class _DockItem extends StatelessWidget {
 
   final String label;
 
-  /// Hand-drawn glyph; null when [icon] carries the tab instead.
-  final DockGlyph? glyph;
-
-  /// (outline, filled) Material pair, used when [glyph] is null.
-  final (IconData, IconData)? icon;
+  final DockGlyph glyph;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1205,13 +1365,12 @@ class _DockItem extends StatelessWidget {
                       child: Center(
                         child: _DockPop(
                           selected: selected,
-                          child: glyph != null
-                              ? DockIcon(glyph!, color: color, filled: selected)
-                              : Icon(
-                                  selected ? icon!.$2 : icon!.$1,
-                                  color: color,
-                                  size: 23,
-                                ),
+                          child: DockIcon(
+                            glyph,
+                            color: color,
+                            filled: selected,
+                            size: 23,
+                          ),
                         ),
                       ),
                     ),
@@ -1340,6 +1499,17 @@ class _ProfileDockItem extends StatelessWidget {
     final profile = sl.isRegistered<ViewerProfileStore>()
         ? sl<ViewerProfileStore>().activeProfile
         : null;
+    final icon = DockIcon(
+      DockGlyph.profile,
+      color: color,
+      filled: selected,
+      size: 23,
+    );
+    final photoUrl = profile == null ? null : _dockPhotoUrl(profile);
+    final plain =
+        profile != null &&
+        (photoUrl == null || photoUrl.isEmpty) &&
+        _hasPlainAvatar(profile);
     return Expanded(
       // See [_DockItem]: the name has to survive the label folding away.
       child: Semantics(
@@ -1412,58 +1582,36 @@ class _ProfileDockItem extends StatelessWidget {
                                             : null,
                                       );
                                     }
-                                    // Signed out — quiet person glyph in a hairline circle.
-                                    return Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border:
-                                            ring ??
-                                            Border.all(
-                                              color: color,
-                                              width: 1.4,
-                                            ),
-                                      ),
-                                      child: Icon(
-                                        Icons.person_outline,
-                                        size: 15,
-                                        color: color,
-                                      ),
-                                    );
+                                    return icon;
                                   },
                                 )
                               : Hero(
                                   tag: viewerProfileHeroTag(profile.id),
-                                  child: Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: selected
-                                          ? Border.all(
-                                              color: AppColors.accent,
-                                              width: 1.8,
-                                            )
-                                          : null,
-                                      color: viewerProfileAvatarColor(
-                                        profile.avatar,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: ProfileAvatarFace(
-                                      profile: profile,
-                                      photoUrl: profilePhotoForFace(
-                                        profile: profile,
-                                        accountPhotoUrl:
-                                            sl.isRegistered<AuthCubit>()
-                                            ? sl<AuthCubit>().state.avatarUrl
-                                            : null,
-                                      ),
-                                      iconSize: 14,
-                                      photoDiameter: 24,
-                                    ),
-                                  ),
+                                  child: plain
+                                      ? icon
+                                      : Container(
+                                          width: 24,
+                                          height: 24,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: selected
+                                                ? Border.all(
+                                                    color: AppColors.accent,
+                                                    width: 1.8,
+                                                  )
+                                                : null,
+                                            color: viewerProfileAvatarColor(
+                                              profile.avatar,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: ProfileAvatarFace(
+                                            profile: profile,
+                                            photoUrl: photoUrl,
+                                            iconSize: 14,
+                                            photoDiameter: 24,
+                                          ),
+                                        ),
                                 ),
                         ),
                       ),

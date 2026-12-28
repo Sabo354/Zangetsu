@@ -217,6 +217,8 @@ enum PosterTitlePlacement { adaptive, inside, below }
 
 enum PosterTitleStyle { text, artwork }
 
+enum PosterBadgeStyle { tinted, classic }
+
 /// How the built-in mobile player opens an episode:
 /// [PlayerPresentation.watchPage] is the portrait page (video on top, episode
 /// info below); [PlayerPresentation.fullscreen] is the fullscreen player, in
@@ -426,11 +428,11 @@ class PlaybackPrefs {
 
   /// How closing the player is guarded against accidental exits:
   ///  • 'double_back' = first back shows a "press back again" hint, second back
-  ///    within 2s exits. DEFAULT.
+  ///    within 2s exits.
   ///  • 'confirm'     = an "Are you sure?" dialog before leaving.
-  ///  • 'direct'      = leave immediately (legacy behaviour, no guard).
+  ///  • 'direct'      = leave immediately. DEFAULT.
   String get closeConfirmation =>
-      _box.get('closeConfirmation', defaultValue: 'double_back') as String;
+      _box.get('closeConfirmation', defaultValue: 'direct') as String;
   Future<void> setCloseConfirmation(String value) =>
       _box.put('closeConfirmation', value);
 
@@ -585,6 +587,27 @@ class PlaybackPrefs {
       _box.get('videoShaderTier', defaultValue: 'mid') as String;
   Future<void> setVideoShaderTier(String value) =>
       _box.put('videoShaderTier', value);
+
+  // Android has its own pair of switches instead of the style + tier above.
+  // Someone who had a style on keeps the enhancement on.
+  bool get animeUpscale =>
+      _box.get('animeUpscale', defaultValue: videoShaderStyle != 'off') as bool;
+  Future<void> setAnimeUpscale(bool value) => _box.put('animeUpscale', value);
+
+  bool get animeSharpen =>
+      _box.get('animeSharpen', defaultValue: videoShaderStyle != 'off') as bool;
+  Future<void> setAnimeSharpen(bool value) => _box.put('animeSharpen', value);
+
+  /// 'performance', 'balanced' or 'quality'.
+  String get animeSharpenMode =>
+      _box.get('animeSharpenMode', defaultValue: 'quality') as String;
+  Future<void> setAnimeSharpenMode(String value) =>
+      _box.put('animeSharpenMode', value);
+
+  /// Whether Anime4K is switched on, whichever controls this platform has.
+  bool get anime4kOn => Platform.isAndroid
+      ? animeUpscale || animeSharpen
+      : videoShaderStyle != 'off';
 
   // ── Colour adjustment (mpv video-equalizer, each -100..100, 0 = neutral) ────
   // Individual sliders; all 0 (default) = no change = stock playback. A preset
@@ -930,6 +953,16 @@ class PlaybackPrefs {
 
   static final ValueNotifier<int> posterRevision = ValueNotifier<int>(0);
 
+  PosterBadgeStyle get posterBadgeStyle =>
+      _box.get('posterBadgeStyle') == PosterBadgeStyle.classic.name
+      ? PosterBadgeStyle.classic
+      : PosterBadgeStyle.tinted;
+
+  Future<void> setPosterBadgeStyle(PosterBadgeStyle value) async {
+    await _box.put('posterBadgeStyle', value.name);
+    posterRevision.value++;
+  }
+
   Future<void> setPosterCardLayout(PosterCardLayout value) async {
     await _box.put('posterCardLayout', value.name);
     posterRevision.value++;
@@ -1061,6 +1094,12 @@ class PlaybackPrefs {
     await _box.put('megaSkipSeconds', value.clamp(megaSkipMin, megaSkipMax));
     remoteSkipChanges.value++;
   }
+
+  /// Shows a short message when a server fails and the player switches.
+  bool get serverFailToast =>
+      _box.get('serverFailToast', defaultValue: false) as bool;
+  Future<void> setServerFailToast(bool value) =>
+      _box.put('serverFailToast', value);
 
   bool get autoPlayerFallback =>
       _box.get('autoPlayerFallback', defaultValue: false) as bool;
@@ -1259,6 +1298,11 @@ class PlaybackPrefs {
   Future<void> setSubtitleApiKey(String value) =>
       _box.put('subtitleApiKey', value);
 
+  /// The user's own SubDL API key (subdl.com → API). Empty by default: the app's
+  /// built-in key is used instead. A personal key gets its own daily search quota.
+  String get subDlApiKey => _box.get('subDlApiKey', defaultValue: '') as String;
+  Future<void> setSubDlApiKey(String value) => _box.put('subDlApiKey', value);
+
   /// Vertical subtitle position (0 = top, 100 = bottom), maps to mpv `sub-pos`.
   /// Default 95 keeps subtitles near the bottom edge.
   int get subtitlePosition =>
@@ -1371,6 +1415,30 @@ class PlaybackPrefs {
       Hive.isBoxOpen(boxName) && !PerformancePrefs.enabled
       ? normalizePlayerUiStyle(_box.get('playerUiStyle'))
       : playerUiClassic;
+
+  bool get playerRespectNotch =>
+      Hive.isBoxOpen(boxName) && _box.get('playerRespectNotch') == true;
+
+  Future<void> setPlayerRespectNotch(bool value) =>
+      _box.put('playerRespectNotch', value);
+
+  // Where the player menus open in landscape. Portrait always uses the bottom.
+  static const playerSheetBottom = 'bottom';
+  static const playerSheetLeft = 'left';
+  static const playerSheetRight = 'right';
+
+  static String normalizePlayerSheetSide(Object? value) => switch (value) {
+    playerSheetLeft => playerSheetLeft,
+    playerSheetRight => playerSheetRight,
+    _ => playerSheetBottom,
+  };
+
+  String get playerSheetSide => Hive.isBoxOpen(boxName)
+      ? normalizePlayerSheetSide(_box.get('playerSheetSide'))
+      : playerSheetBottom;
+
+  Future<void> setPlayerSheetSide(String value) =>
+      _box.put('playerSheetSide', normalizePlayerSheetSide(value));
 
   String get playerGlassBlur => PerformancePrefs.enabled
       ? playerGlassOff

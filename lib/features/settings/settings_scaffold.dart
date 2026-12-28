@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
@@ -13,8 +12,10 @@ import 'settings_controls.dart';
 bool get useMobileSettings =>
     !sl.isRegistered<AppMode>() || !sl<AppMode>().isTv;
 
+/// Follows system reduce-motion and Performance mode only. The "Animate lists"
+/// switch is for list reveals and must not turn Settings transitions off.
 bool settingsAnimationsEnabled(BuildContext context) =>
-    AnimationPrefs.listAnimations && !MediaQuery.disableAnimationsOf(context);
+    !MediaQuery.disableAnimationsOf(context);
 
 /// Height of the solid app bar below the status bar.
 const _barHeight = 60.0;
@@ -27,7 +28,7 @@ class SettingsScaffold extends StatefulWidget {
     required this.title,
     required this.body,
     this.actions,
-    this.glassActions,
+    this.floatingActions,
     this.topOverlay,
     this.overlayExiting = false,
     this.showBack = true,
@@ -39,7 +40,7 @@ class SettingsScaffold extends StatefulWidget {
   final String title;
   final Widget body;
   final List<Widget>? actions;
-  final List<Widget>? glassActions;
+  final Widget? floatingActions;
   final Widget? topOverlay;
 
   /// The overlay is still on screen only to play its closing animation.
@@ -202,7 +203,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                       showBack: widget.showBack,
                                       onBack: widget.onBack,
                                       actions: widget.actions,
-                                      glassActions: widget.glassActions,
+                                      floatingActions: widget.floatingActions,
                                     ),
                                   ),
                                 ),
@@ -238,7 +239,7 @@ class _SettingsFloatingControls extends StatelessWidget {
     required this.showBack,
     required this.onBack,
     required this.actions,
-    required this.glassActions,
+    required this.floatingActions,
   });
 
   final String title;
@@ -248,12 +249,11 @@ class _SettingsFloatingControls extends StatelessWidget {
   final bool showBack;
   final VoidCallback? onBack;
   final List<Widget>? actions;
-  final List<Widget>? glassActions;
+  final Widget? floatingActions;
 
   @override
   Widget build(BuildContext context) {
     final backTooltip = MaterialLocalizations.of(context).backButtonTooltip;
-    final hasGlassActions = glassActions != null && glassActions!.isNotEmpty;
     final hasRawActions = actions != null && actions!.isNotEmpty;
     return Row(
       children: [
@@ -285,8 +285,8 @@ class _SettingsFloatingControls extends StatelessWidget {
             ),
           ),
         ),
-        if (hasGlassActions)
-          FloatingGlassActionGroup(children: glassActions!)
+        if (floatingActions != null)
+          floatingActions!
         else if (hasRawActions && actions!.every((a) => a is IconButton))
           FloatingGlassActionGroup(
             children: [for (final a in actions!) floatingGlassAction(a)],

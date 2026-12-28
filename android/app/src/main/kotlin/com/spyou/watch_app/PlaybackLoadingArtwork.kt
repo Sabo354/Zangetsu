@@ -36,6 +36,15 @@ internal fun ImageView.loadPlaybackArtwork(
     }.start()
 }
 
+internal fun EpisodeCardView.loadArtwork(url: String?, headers: Map<String, String>) {
+    tag = url // a slow picture for an earlier episode is dropped
+    if (url.isNullOrBlank()) return
+    Thread {
+        val bitmap = readPlaybackArtwork(url, headers) ?: return@Thread
+        post { if (tag == url) setArtwork(android.graphics.drawable.BitmapDrawable(resources, bitmap)) }
+    }.start()
+}
+
 private fun readPlaybackArtwork(url: String, headers: Map<String, String>): Bitmap? = runCatching {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
@@ -54,19 +63,27 @@ private fun readPlaybackArtwork(url: String, headers: Map<String, String>): Bitm
             }
             output.toByteArray()
         }
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0) return@runCatching null
-        options.inJustDecodeBounds = false
-        options.inSampleSize = 1
-        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1080) {
-            options.inSampleSize *= 2
-        }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        decodePlaybackArtwork(bytes)
     } finally {
         connection.disconnect()
     }
 }.getOrNull()
+
+/** The picture the app already has on disk, so there is nothing to wait for. */
+internal fun readPlaybackArtworkFile(path: String): Bitmap? =
+    runCatching { decodePlaybackArtwork(java.io.File(path).readBytes()) }.getOrNull()
+
+private fun decodePlaybackArtwork(bytes: ByteArray): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    if (options.outWidth <= 0 || options.outHeight <= 0) return null
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1080) {
+        options.inSampleSize *= 2
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
 
 class PlaybackTitlePulse @JvmOverloads constructor(
     context: Context,
@@ -111,24 +128,3 @@ class PlaybackTitlePulse @JvmOverloads constructor(
 
 /** A dip in download speed shorter than this keeps the last value on the loader. */
 internal const val SPEED_HOLD_MS = 2_500L
-
-/**
- * Sizes the loader's mark from the space it sits in: a third of the short side,
- * 56-140dp (up to 200dp on a big screen such as a TV). The Flutter loader uses
- * the same rule, so the mark is the same size in the mpv and Android players.
- */
-internal fun fitLoadingMark(overlay: android.view.View) {
-    val density = overlay.resources.displayMetrics.density
-    overlay.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
-        val shortSide = minOf(r - l, b - t)
-        val maxDp = if (shortSide / density >= 500f) 200f else 140f
-        val side = (shortSide * 0.34f).coerceIn(56f * density, maxDp * density).toInt()
-        val mark = v.findViewById<android.view.View>(R.id.loading_mark) ?: return@addOnLayoutChangeListener
-        val lp = mark.layoutParams
-        if (lp.width != side || lp.height != side) {
-            lp.width = side
-            lp.height = side
-            mark.layoutParams = lp
-        }
-    }
-}

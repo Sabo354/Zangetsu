@@ -30,6 +30,7 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
     <!-- Download progress notification (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <!-- In-app update: install the downloaded APK via the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Foreground service so HLS downloads continue in the background. -->
@@ -39,6 +40,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- Saving player screenshots to the gallery (gal); Android 10+ needs none. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <!-- Local tab: the phone's own videos. Asked for only when it's opened.
+         READ_MEDIA_VISUAL_USER_SELECTED is Android 14's "only some videos". -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- Android TV leanback: required=false so the app still installs on phones. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -86,13 +92,15 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="portrait"
             tools:replace="android:screenOrientation"/>
-        <!-- flutter_background_service declares this service but without a
-             foregroundServiceType, which Android 14+ requires for dataSync.
-             Same attrs as the plugin + the type (merged, no conflict). -->
-        <service
-            android:name="id.flutter.flutter_background_service.BackgroundService"
-            android:enabled="true"
-            android:exported="true"
+        <service android:name="id.flutter.flutter_background_service.BackgroundService"
+            tools:node="remove" />
+        <receiver android:name="id.flutter.flutter_background_service.WatchdogReceiver"
+            tools:node="remove" />
+        <receiver android:name="id.flutter.flutter_background_service.BootReceiver"
+            tools:node="remove" />
+        <receiver android:name=".download.DownloadNotificationReceiver" android:exported="false" />
+        <service android:name=".download.HlsDownloadService"
+            android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
         <!-- Keeps the process alive while the library update runs (Mihon-style). -->
@@ -318,6 +326,16 @@
             This is scoped to this Activity; TV keeps its fixed orientation. -->
         <activity
             android:name=".PhonePlayerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.PhonePlayer"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+        <!-- Native phone video player (PhoneMpvActivity). The phone's
+            orientation preference controls its initial layout and rotation.
+            This is scoped to this Activity; TV keeps its fixed orientation. -->
+        <activity
+            android:name=".PhoneMpvActivity"
             android:exported="false"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.PhonePlayer"

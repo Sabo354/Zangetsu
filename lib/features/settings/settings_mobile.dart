@@ -4,7 +4,13 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
   SettingsPageId.sources: [
     (
       'sources',
-      ['providers', 'profileSources', 'sourcePriority', 'sourceHealth'],
+      [
+        'providers',
+        'profileSources',
+        'torboxInstant',
+        'sourcePriority',
+        'sourceHealth',
+      ],
     ),
     ('settingsNetwork', ['streamingRegion']),
     ('sourceUpdates', ['sourceUpdates', 'autoUpdateExtensions']),
@@ -32,7 +38,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
   SettingsPageId.privacy: [
     ('settingsPerformance', ['performanceMode']),
     ('privacy', ['privacy']),
-    ('settingsNetwork', ['dns', 'chooseLinkFirst']),
+    ('settingsNetwork', ['dns', 'sourceProxy', 'chooseLinkFirst']),
     ('backupAndRestore', ['backup']),
     ('settingsDiagnostics', ['shareLogs', 'storage']),
   ],
@@ -48,6 +54,7 @@ String _mobileSectionLabel(AppLocalizations l, String id) => switch (id) {
   'display' => l.display,
   'languages' => l.languages,
   'animationStyle' => l.animationStyle,
+  'listRemovalAnimation' => l.listRemovalAnimation,
   'privacy' => l.privacy,
   'backupAndRestore' => l.backupAndRestore,
   'settingsDiagnostics' => l.settingsDiagnostics,
@@ -90,7 +97,7 @@ extension _MobileSettings on _SettingsScreenState {
             return PopScope(
               canPop: !searchActive,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
+                if (didPop || shellTookBack) return;
                 if (_mobileSearchFocus.hasFocus) {
                   _mobileSearchFocus.unfocus();
                 } else {
@@ -105,18 +112,36 @@ extension _MobileSettings on _SettingsScreenState {
                           ? _mobileSearchFocus.unfocus
                           : _clearMobileSearch)
                     : null,
-                glassActions: searchActive
+                floatingActions: searchActive
                     ? null
-                    : [
-                        FloatingGlassClusterAction(
-                          buttonKey: const ValueKey('settings-search-button'),
-                          icon: Icons.search_rounded,
-                          iconSize: 21,
-                          tooltip: l.settingsSearchHint,
-                          iconColor: accent,
-                          onPressed: _openMobileSearch,
-                        ),
-                      ],
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ValueListenableBuilder<bool>(
+                            valueListenable: IncognitoMode.notifier,
+                            builder: (_, enabled, _) => FloatingGlassCircleButton(
+                              key: const ValueKey('settings-incognito-button'),
+                              tooltip:
+                                  '${l.incognitoMode} · ${enabled ? l.on : l.off}',
+                              onPressed: () =>
+                                  IncognitoMode.set(!IncognitoMode.on),
+                              icon: enabled
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_off_outlined,
+                              iconColor: enabled ? accent : null,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FloatingGlassCircleButton(
+                            key: const ValueKey('settings-search-button'),
+                            icon: Icons.search_rounded,
+                            iconSize: 21,
+                            tooltip: l.settingsSearchHint,
+                            iconColor: accent,
+                            onPressed: _openMobileSearch,
+                          ),
+                        ],
+                      ),
                 topOverlay: searchActive || _searchExiting
                     ? _buildMobileSearchTopBar(
                         context,
@@ -317,20 +342,200 @@ extension _MobileSettings on _SettingsScreenState {
     BuildContext context,
     List<_SettingsEntry> entries,
   ) => [
+    _profileCard(entries),
     for (final group in SettingsGroup.values) ...[
-      SettingsSectionLabel(
-        group.label(context.l10n),
-        first: group == SettingsGroup.account,
+      SettingsSectionLabel(group.label(context.l10n)),
+      if (group == SettingsGroup.general)
+        _generalCard(group, entries)
+      else
+        SettingsCard(
+          children: [
+            for (final page in group.pages) ...[
+              // The card on top.
+              if (page != SettingsPageId.profiles &&
+                  _mobilePageAvailable(page, entries))
+                _mobilePageRow(page, entries),
+              if (page == SettingsPageId.services) _statsRow(),
+            ],
+          ],
+        ),
+    ],
+  ];
+
+  /// Who is watching. Opens the profiles page; Switch goes straight to the
+  /// picker.
+  Widget _profileCard(List<_SettingsEntry> entries) {
+    final store = sl<ViewerProfileStore>();
+    return Padding(
+      key: const ValueKey('settings-page-profiles'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Builder(
+        builder: (context) => Material(
+          color: SettingsPresentation.cardColor(context),
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () =>
+                _openMobilePage(context, SettingsPageId.profiles, entries),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([store.active, store.revision]),
+                builder: (context, _) => BlocBuilder<AuthCubit, AuthState>(
+                  builder: (context, auth) =>
+                      _profileCardRow(context, store, auth),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      SettingsCard(
+    );
+  }
+
+  Widget _profileCardRow(
+    BuildContext context,
+    ViewerProfileStore store,
+    AuthState auth,
+  ) {
+    const size = 72.0;
+    final l = context.l10n;
+    final profile = store.activeProfile;
+    final accent = SettingsPresentation.accent(
+      context,
+      SettingsPresentation.cardColor(context),
+    );
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: size / 2,
+          backgroundColor: viewerProfileAvatarColor(profile.avatar),
+          child: ProfileAvatarFace(
+            profile: profile,
+            photoUrl: profilePhotoForFace(
+              profile: profile,
+              accountPhotoUrl: auth.avatarUrl,
+            ),
+            iconSize: size * 0.55,
+            photoDiameter: size,
+          ),
+        ),
+        const SizedBox(width: 15),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                profile.name,
+                style: AppText.title.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                auth.isLoggedIn ? l.signedIn : l.settingsSignInToSync,
+                style: AppText.body.copyWith(
+                  fontSize: 13.5,
+                  color: SettingsPresentation.subtitleColor(context),
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        // Nobody to switch to with a single profile.
+        if (store.profiles.length > 1)
+          FilledButton(
+            onPressed: () => unawaited(openProfileSwitcher(context)),
+            style:
+                FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor:
+                      ThemeData.estimateBrightnessForColor(accent) ==
+                          Brightness.dark
+                      ? Colors.white
+                      : Colors.black,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  textStyle: AppText.button.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ).copyWith(
+                  // Pressing squares it off a little.
+                  shape: WidgetStateProperty.resolveWith(
+                    (states) => RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        states.contains(WidgetState.pressed) ? 11 : 19,
+                      ),
+                    ),
+                  ),
+                ),
+            child: const Text('Switch'),
+          )
+        else
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: SettingsPresentation.chevronColor(context),
+          ),
+      ],
+    );
+  }
+
+  Widget _statsRow() => Builder(
+    builder: (rowContext) => SettingsTile(
+      icon: Icons.bolt_rounded,
+      title: 'Stats',
+      subtitle: 'What you watched and read',
+      onTap: () =>
+          _push(const StatsScreen(), originRect: _originFor(rowContext)),
+    ),
+  );
+
+  /// General, with Moderation on top for a mod or admin on the main profile.
+  Widget _generalCard(SettingsGroup group, List<_SettingsEntry> entries) {
+    if (!sl.isRegistered<CommentsAccountCubit>()) {
+      return SettingsCard(
         children: [
           for (final page in group.pages)
             if (_mobilePageAvailable(page, entries))
               _mobilePageRow(page, entries),
         ],
-      ),
-    ],
-  ];
+      );
+    }
+    return BlocBuilder<CommentsAccountCubit, CommentsAccountState>(
+      bloc: sl<CommentsAccountCubit>(),
+      builder: (context, a) {
+        final staff =
+            sl<AuthCubit>().state.isLoggedIn &&
+            sl<ViewerProfileStore>().activeProfile.isDefault &&
+            a.me?.isStaff == true;
+        return SettingsCard(
+          children: [
+            if (staff)
+              SettingsTile(
+                icon: Icons.gavel_rounded,
+                title: 'Moderation',
+                subtitle: 'Reports, hidden comments and bans',
+                onTap: () =>
+                    Navigator.of(context).push(ModerationScreen.route()),
+              ),
+            for (final page in group.pages)
+              if (_mobilePageAvailable(page, entries))
+                _mobilePageRow(page, entries),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _mobilePageRow(SettingsPageId page, List<_SettingsEntry> entries) {
     return Builder(
@@ -371,59 +576,15 @@ extension _MobileSettings on _SettingsScreenState {
           _ => null,
         };
 
-        Widget tile({String? status, Widget? avatar}) => SettingsTile(
+        Widget tile({String? status}) => SettingsTile(
           key: ValueKey('settings-page-${page.name}'),
           icon: _mobileIcon(page),
-          iconAccent: page == SettingsPageId.sources,
           title: page.label(l),
           subtitle: status ?? value,
           subtitleMaxLines: 2,
-          leading: avatar,
           onTap: () => _openMobilePage(context, page, entries),
         );
 
-        if (page == SettingsPageId.profiles) {
-          final store = sl<ViewerProfileStore>();
-          return ValueListenableBuilder(
-            valueListenable: store.active,
-            builder: (_, active, _) {
-              final profile = active ?? store.activeProfile;
-              final photoUrl = profilePhotoForFace(
-                profile: profile,
-                accountPhotoUrl: context.read<AuthCubit>().state.avatarUrl,
-              );
-              final hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
-              return tile(
-                status: profile.name,
-                avatar: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: SettingsPresentation.iconBadgeFill(context),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: hasPhoto
-                      ? ProfileAvatarFace(
-                          profile: profile,
-                          photoUrl: photoUrl,
-                          iconSize: 20,
-                          photoDiameter: 40,
-                          photoBorderRadius: BorderRadius.circular(12),
-                        )
-                      : Icon(
-                          viewerProfileAvatarIcon(profile.avatar),
-                          size: 20,
-                          color: SettingsPresentation.iconBadgeForeground(
-                            context,
-                          ),
-                        ),
-                ),
-              );
-            },
-          );
-        }
         if (page == SettingsPageId.account) {
           return BlocBuilder<AuthCubit, AuthState>(
             builder: (_, auth) => tile(
@@ -453,31 +614,31 @@ extension _MobileSettings on _SettingsScreenState {
     return downloadDestinationLabel(
       keepPrivate: prefs.keepPrivate,
       locationLabel: prefs.locationLabel,
-      publicFallback: context.l10n.downloadsZangetsu,
+      publicFallback: defaultDownloadFolder(context.l10n),
     );
   }
 
   IconData _mobileIcon(SettingsPageId page) => switch (page) {
     SettingsPageId.profiles => Icons.person_rounded,
-    SettingsPageId.account => Icons.manage_accounts_outlined,
+    SettingsPageId.account => Icons.manage_accounts_rounded,
     SettingsPageId.services => Icons.link_rounded,
-    SettingsPageId.watchParty => Icons.groups_2_outlined,
+    SettingsPageId.watchParty => Icons.groups_2_rounded,
     SettingsPageId.sources => Icons.dns_rounded,
     SettingsPageId.history => Icons.history_rounded,
-    SettingsPageId.downloads => Icons.download_outlined,
-    SettingsPageId.playback => Icons.play_circle_outline,
-    SettingsPageId.playerAppearance => Icons.video_settings_outlined,
-    SettingsPageId.playerGestures => Icons.touch_app_outlined,
-    SettingsPageId.subtitles => Icons.subtitles_outlined,
-    SettingsPageId.playerEngine => Icons.memory_outlined,
-    SettingsPageId.manga => Icons.menu_book_outlined,
-    SettingsPageId.novel => Icons.auto_stories_outlined,
-    SettingsPageId.appearance => Icons.palette_outlined,
-    SettingsPageId.interface => Icons.dashboard_customize_outlined,
-    SettingsPageId.posters => Icons.view_carousel_outlined,
-    SettingsPageId.notifications => Icons.notifications_none_rounded,
-    SettingsPageId.privacy => Icons.shield_outlined,
-    SettingsPageId.about => Icons.info_outline_rounded,
+    SettingsPageId.downloads => Icons.download_rounded,
+    SettingsPageId.playback => Icons.play_arrow_rounded,
+    SettingsPageId.playerAppearance => Icons.video_settings_rounded,
+    SettingsPageId.playerGestures => Icons.touch_app_rounded,
+    SettingsPageId.subtitles => Icons.subtitles_rounded,
+    SettingsPageId.playerEngine => Icons.memory_rounded,
+    SettingsPageId.manga => Icons.menu_book_rounded,
+    SettingsPageId.novel => Icons.auto_stories_rounded,
+    SettingsPageId.appearance => Icons.palette_rounded,
+    SettingsPageId.interface => Icons.dashboard_customize_rounded,
+    SettingsPageId.posters => Icons.view_carousel_rounded,
+    SettingsPageId.notifications => Icons.notifications_rounded,
+    SettingsPageId.privacy => Icons.shield_rounded,
+    SettingsPageId.about => Icons.info_rounded,
   };
 
   Future<void> _openMobilePage(
@@ -857,6 +1018,7 @@ extension _MobileSettings on _SettingsScreenState {
           'titleArtwork' => l.settingsTitleArtwork,
           'reverseEpisodes' => l.settingsReverseEpisodes,
           'listAnimations' => l.animateLists,
+          'listRemovalAnimation' => l.listRemovalAnimation,
           'animationStyle' when AnimationPrefs.listAnimations =>
             l.animationStyle,
           _ => entry?.title,

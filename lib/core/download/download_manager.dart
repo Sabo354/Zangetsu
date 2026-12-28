@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'package:watch_app/core/hive/safe_box.dart';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -21,8 +21,11 @@ import '../torrent/torrent_download_service.dart';
 import '../torrent/torrent_prefs.dart';
 import '../zmode/metadata_repository.dart';
 import '../zmode/zmode_ids.dart';
+import 'download_info_writer.dart';
 import 'download_prefs.dart';
 import 'hls_downloader.dart';
+import 'local_files_ios.dart';
+import 'download_subtitles.dart';
 import 'hls_download_journal.dart';
 import 'download_record.dart';
 import 'download_service.dart';
@@ -57,6 +60,10 @@ class DownloadManager extends ChangeNotifier {
   /// Latest torrent-download progress per id (peers/speed for the UI), kept
   /// out of [DownloadRecord] so it isn't persisted every tick.
   final Map<String, TorrentDownloadProgress> torrentProgress = {};
+
+  /// Bytes fetched and bytes per second for running downloads, for the UI only.
+  /// Kept out of [DownloadRecord] so it isn't persisted every tick.
+  final Map<String, ({int bytes, double speed})> liveStats = {};
 
   static const String boxName = 'downloads';
   static const String _sharedDir = 'Zangetsu';
@@ -113,6 +120,103 @@ class DownloadManager extends ChangeNotifier {
   // download fails or saves a web page, we advance to the next candidate.
   final Map<String, List<VideoSource>> _candidates = {};
   StreamSubscription<TaskUpdate>? _sub;
+  Future<void>? _directRecovery;
+  Future<void>? _hlsRecovery;
+  final _directFinalizing = <String>{};
+
+  /// HLS downloads being moved to the picked folder. Their result arrives both
+  /// live and as a file, and a second move would find nothing left to move.
+  final _finishingIos = <String>{};
+  final _directNotificationAt = <String, int>{};
+
+  Future<void> _restoreDirectDownloads() =>
+      _directRecovery ??= _recoverDirect();
+
+  Future<void> _recoverDirect() async {
+    try {
+      final downloader = _fileDownloader;
+      await downloader.trackTasks(markDownloadedComplete: false);
+      final nativeTasks = (await downloader.allTasks(
+        allGroups: true,
+      )).whereType<DownloadTask>();
+      for (final task in nativeTasks) {
+        final record = _records[task.taskId];
+        if (record == null || _isCanceled(task.taskId)) {
+          await downloader.cancelTaskWithId(task.taskId);
+          continue;
+        }
+        _tasks[task.taskId] = task;
+        _mp4Queue.enqueued.add(task);
+      }
+      await downloader.resumeFromBackground();
+      final journal = await DownloadService.directJournal();
+      for (final job in await journal.pending()) {
+        final id = job['id'] as String;
+        final record = _records[id];
+        if (record == null ||
+            record.status == DownloadStatus.canceled ||
+            record.status == DownloadStatus.done ||
+            record.status == DownloadStatus.failed) {
+          await journal.remove(id);
+          continue;
+        }
+        if (_tasks.containsKey(id) || _directFinalizing.contains(id)) continue;
+        final raw = job['task'];
+        if (raw is! Map) continue;
+        final task = Task.createFromJson(Map<String, dynamic>.from(raw));
+        if (task is! DownloadTask || task.taskId != id) continue;
+        _tasks[id] = task;
+        final tracked = await downloader.database.recordForId(id);
+        if (tracked?.task.creationTime == task.creationTime &&
+            tracked?.status == TaskStatus.complete) {
+          unawaited(
+            _onUpdate(TaskStatusUpdate(tracked!.task, TaskStatus.complete)),
+          );
+        } else if (record.status != DownloadStatus.paused) {
+          _mp4Queue.add(task);
+        }
+      }
+    } catch (error) {
+      AppLogger.instance.log(
+        '[download.recovery] direct recovery failed (${error.runtimeType})',
+        level: 'W',
+      );
+    }
+  }
+
+  Future<void> _restoreUnresolvedDownloads(
+    List<DownloadRecord> candidates,
+  ) async {
+    await Future.wait([
+      reconcileBackgroundResults(),
+      _restoreDirectDownloads(),
+    ]);
+    if (candidates.isEmpty) return;
+    try {
+      final journal = await DownloadService.jobJournal();
+      for (final record in candidates) {
+        if (!identical(_records[record.id], record) ||
+            _tasks.containsKey(record.id) ||
+            await journal.job(record.id) != null ||
+            !identical(_records[record.id], record))
+          continue;
+        await _resolveAndEnqueue(record);
+      }
+    } catch (error) {
+      AppLogger.instance.log(
+        '[download.recovery] source recovery failed (${error.runtimeType})',
+        level: 'W',
+      );
+    }
+  }
+
+  Future<void> _forgetDirectJob(String id) async {
+    try {
+      await (await DownloadService.directJournal()).remove(id);
+    } catch (_) {
+      // App-private storage may be temporarily unavailable.
+    }
+  }
 
   /// Wire notifications + the update streams. Call once at app start.
   void setup() {
@@ -132,6 +236,9 @@ class DownloadManager extends ChangeNotifier {
       complete: const TaskNotification('Downloaded', '{filename}'),
       error: const TaskNotification('Download failed', '{filename}'),
       progressBar: true,
+      groupNotificationId: Platform.isAndroid
+          ? 'zangetsu-direct-downloads'
+          : '',
     );
     _sub = dl.updates.listen(_onUpdate);
     // Route MP4 downloads through the concurrency-limited queue.
@@ -147,6 +254,8 @@ class DownloadManager extends ChangeNotifier {
         '${rec.episodeTitle} [${rec.quality}]',
         level: 'E',
       );
+      await _forgetDirectJob(rec.id);
+      _mp4Queue.taskFinished(task);
       if (await _tryNext(rec)) return;
       _put(
         rec.copyWith(
@@ -159,7 +268,15 @@ class DownloadManager extends ChangeNotifier {
     _listenBackgroundService();
     _listenTorrentDownloads();
     unawaited(_publishPreviouslyDownloadedSubtitles());
-    unawaited(_recoverBackgroundHlsJobs());
+    unawaited(
+      _restoreUnresolvedDownloads([
+        for (final record in _records.values)
+          if (!record.isTorrent &&
+              (record.status == DownloadStatus.queued ||
+                  record.status == DownloadStatus.resolving))
+            record,
+      ]),
+    );
   }
 
   /// Existing completed downloads predate public subtitle copies. Publish them
@@ -208,34 +325,73 @@ class DownloadManager extends ChangeNotifier {
         final id = d?['id'] as String?;
         if (id == null) return;
         final rec = _records[id];
-        if (rec == null || rec.status == DownloadStatus.canceled) return;
+        if (rec == null ||
+            rec.status == DownloadStatus.canceled ||
+            rec.status == DownloadStatus.paused ||
+            rec.status == DownloadStatus.done)
+          return;
         final p = (d?['progress'] as num?)?.toDouble() ?? rec.progress;
+        liveStats[id] = (
+          bytes: (d?['bytes'] as num?)?.toInt() ?? 0,
+          speed: (d?['speed'] as num?)?.toDouble() ?? 0,
+        );
         _put(rec.copyWith(status: DownloadStatus.downloading, progress: p));
         notifyListeners();
       });
+      for (final status in [
+        DownloadStatus.queued,
+        DownloadStatus.paused,
+        DownloadStatus.canceled,
+        DownloadStatus.downloading,
+        DownloadStatus.finalizing,
+        DownloadStatus.waitingForNetwork,
+        DownloadStatus.retrying,
+      ]) {
+        svc.on(status.name).listen((d) {
+          final rec = _records[d?['id']];
+          if (rec == null ||
+              _isCanceled(rec.id) ||
+              rec.status == DownloadStatus.done ||
+              (rec.status == DownloadStatus.paused &&
+                  status != DownloadStatus.queued &&
+                  status != DownloadStatus.canceled))
+            return;
+          _put(rec.copyWith(status: status));
+          notifyListeners();
+        });
+      }
       svc.on('done').listen((d) async {
         final id = d?['id'] as String?;
         if (id == null) return;
         final rec = _records[id];
-        if (rec == null || rec.status == DownloadStatus.canceled) return;
+        if (rec == null ||
+            rec.status == DownloadStatus.canceled ||
+            rec.status == DownloadStatus.done)
+          return;
+        if (Platform.isIOS && !_finishingIos.add(id)) return;
+        _applyHlsSubtitles(rec, d?['subtitles']);
         _candidates.remove(id);
         var path = d?['filePath'] as String?;
         // The isolate handed back the local .ts temp; remux it to a real .mp4
         // (Android) and move it into shared storage / the user's SAF folder here.
-        if (path != null && d?['needsFinalize'] == true) {
+        if (path != null &&
+            (d?['needsFinalize'] == true || _leavesAppStorageIos)) {
           // Say so. Joining, remuxing and moving rewrite the whole file, and
           // the progress bar only ever measured the fetch — so it has been
           // sitting at 100% through all of it, looking hung.
-          _put(rec.copyWith(status: DownloadStatus.finalizing));
+          _put(
+            (_records[id] ?? rec).copyWith(status: DownloadStatus.finalizing),
+          );
           notifyListeners();
           final finalized = await _finalizeHls(
             path,
-            customUri: d?['customUri'] as String?,
-            subDir: d?['sharedSubDir'] as String?,
+            customUri: d?['customUri'] as String? ?? _folderIos,
+            subDir: d?['sharedSubDir'] as String? ?? _showDirIos(rec),
           );
           if (finalized != null) path = finalized;
         }
         await _markDone(rec, path);
+        _finishingIos.remove(id);
         notifyListeners();
       });
       svc.on('failed').listen((d) async {
@@ -256,6 +412,17 @@ class DownloadManager extends ChangeNotifier {
     } catch (_) {
       // Plugin absent — HLS background path unavailable on this platform.
     }
+  }
+
+  void _applyHlsSubtitles(DownloadRecord record, Object? encoded) {
+    if (encoded is! List || encoded.isEmpty || record.subtitles.isNotEmpty)
+      return;
+    final subtitles = encoded
+        .whereType<Map>()
+        .map(OfflineSubtitle.fromMap)
+        .where((subtitle) => subtitle.path.isNotEmpty)
+        .toList();
+    if (subtitles.isNotEmpty) _put(record.copyWith(subtitles: subtitles));
   }
 
   /// Apply progress events from the native torrent download engine onto records
@@ -280,6 +447,8 @@ class DownloadManager extends ChangeNotifier {
           );
         case 'paused':
           _put(rec.copyWith(status: DownloadStatus.paused));
+        case 'canceled':
+          _put(rec.copyWith(status: DownloadStatus.canceled, progress: 0));
         default: // queued | downloading | copying — keep it "downloading"
           _put(
             rec.copyWith(
@@ -296,7 +465,10 @@ class DownloadManager extends ChangeNotifier {
   /// away (app backgrounded or killed), finalizing + marking done. Safe to
   /// call on every resume: handled markers are deleted, and records already
   /// done/canceled are skipped. Non-blocking; call with unawaited.
-  Future<void> reconcileBackgroundResults() => _reconcileServiceResults();
+  Future<void> reconcileBackgroundResults() =>
+      _hlsRecovery ??= _recoverBackgroundHlsJobs().whenComplete(() {
+        _hlsRecovery = null;
+      });
 
   /// Read completion markers written by the service while the app was killed,
   /// apply them to records, then delete them.
@@ -304,7 +476,7 @@ class DownloadManager extends ChangeNotifier {
     try {
       final dir = await DownloadService.resultsDir();
       if (!await dir.exists()) return;
-      for (final entity in dir.listSync()) {
+      await for (final entity in dir.list()) {
         if (entity is! File || !entity.path.endsWith('.json')) continue;
         try {
           final m = jsonDecode(await entity.readAsString()) as Map;
@@ -315,20 +487,31 @@ class DownloadManager extends ChangeNotifier {
               rec.status != DownloadStatus.canceled) {
             final status = m['status'] as String?;
             if (status == 'done') {
+              // Already being moved: its file stays for the next look.
+              if (Platform.isIOS && !_finishingIos.add(id!)) continue;
+              _applyHlsSubtitles(rec, m['subtitles']);
               _candidates.remove(id);
               var path = m['filePath'] as String?;
               // App was killed before the live finalize ran — remux + move now.
-              if (path != null && m['needsFinalize'] == true) {
-                _put(rec.copyWith(status: DownloadStatus.finalizing));
+              if (path != null &&
+                  (m['needsFinalize'] == true || _leavesAppStorageIos)) {
+                _put(
+                  (_records[id] ?? rec).copyWith(
+                    status: DownloadStatus.finalizing,
+                  ),
+                );
                 notifyListeners();
                 final finalized = await _finalizeHls(
                   path,
-                  customUri: m['customUri'] as String?,
-                  subDir: m['sharedSubDir'] as String?,
+                  customUri: m['customUri'] as String? ?? _folderIos,
+                  subDir: m['sharedSubDir'] as String? ?? _showDirIos(rec),
                 );
                 if (finalized != null) path = finalized;
               }
               await _markDone(rec, path);
+              _finishingIos.remove(id);
+            } else if (status == 'canceled') {
+              _put(rec.copyWith(status: DownloadStatus.canceled, progress: 0));
             } else if (status == 'failed') {
               final err = m['error'] as String? ?? 'Download failed';
               AppLogger.instance.log(
@@ -363,13 +546,13 @@ class DownloadManager extends ChangeNotifier {
         if (rec == null ||
             rec.isTorrent ||
             rec.status == DownloadStatus.done ||
-            rec.status == DownloadStatus.failed ||
             rec.status == DownloadStatus.canceled ||
             rec.status == DownloadStatus.unsupported) {
           if (id != null) await journal.remove(id);
           continue;
         }
-        hasPendingJobs = true;
+        if (job['paused'] != true && job['failed'] != true)
+          hasPendingJobs = true;
       }
       if (!hasPendingJobs) return;
 
@@ -381,7 +564,7 @@ class DownloadManager extends ChangeNotifier {
       }
     } catch (e) {
       AppLogger.instance.log(
-        '[download] could not resume background HLS jobs: $e',
+        '[download.recovery] could not resume HLS jobs (${e.runtimeType})',
         level: 'W',
       );
     }
@@ -463,6 +646,28 @@ class DownloadManager extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  // ── Restore ──────────────────────────────────────────────────────────────
+
+  /// Null off phones, where downloads don't outlive the app.
+  DownloadInfoWriter? get _infoWriter =>
+      GetIt.instance.isRegistered<DownloadInfoWriter>()
+      ? GetIt.instance<DownloadInfoWriter>()
+      : null;
+
+  /// Whether a download found on disk is missing here. False while the same
+  /// episode is downloading, or when its saved file still opens.
+  Future<bool> wantsRestored(String id) async {
+    final current = _records[id];
+    if (current == null) return true;
+    return !current.isActive && !await filePresent(current);
+  }
+
+  void addRestored(List<DownloadRecord> records) {
+    if (records.isEmpty) return;
+    records.forEach(_put);
+    notifyListeners();
   }
 
   // ── Enqueue ───────────────────────────────────────────────────────────────
@@ -560,6 +765,7 @@ class DownloadManager extends ChangeNotifier {
     // file for good. A previous supersededPath wins if this record never got a
     // file of its own (a re-download that failed, then was retried).
     final replacing = _records[_idFor(sourceId, showId, episode.id)];
+    if (replacing?.isActive == true) return;
     final outgoing = (replacing?.filePath?.isNotEmpty ?? false)
         ? replacing!.filePath
         : replacing?.supersededPath;
@@ -719,11 +925,11 @@ class DownloadManager extends ChangeNotifier {
     if (_isCanceled(rec.id)) return; // don't (re)start a canceled download
     // Save any soft subtitles this source advertises, in parallel with the
     // video (they're tiny and best-effort — never block or fail the download).
-    unawaited(_fetchSubtitles(rec, source));
     if (_isHls(source)) {
       await _startHlsDownload(rec, source);
       return;
     }
+    unawaited(_fetchSubtitles(rec, source));
     if (isTorrentSource(source)) {
       await _startTorrentDownload(rec, source);
       return;
@@ -753,7 +959,10 @@ class DownloadManager extends ChangeNotifier {
             VideoDestination.safTree
         ? _downloadPrefs.locationUri
         : null;
-    final DownloadTask task = safUri != null
+    final showTree = safUri == null
+        ? null
+        : await _showFolderIn(safUri, rec.showTitle);
+    final DownloadTask task = showTree != null
         // Custom SAF folder: stream straight into the user's picked directory
         // (the file ends up as a content:// URI — see _finish). No post-move.
         ? UriDownloadTask(
@@ -761,7 +970,7 @@ class DownloadManager extends ChangeNotifier {
             url: source.url,
             filename: filename,
             headers: headers,
-            directoryUri: Uri.parse(safUri),
+            directoryUri: Uri.parse(showTree),
             updates: Updates.statusAndProgress,
             retries: 5,
             allowPause: true,
@@ -772,18 +981,33 @@ class DownloadManager extends ChangeNotifier {
             url: source.url,
             filename: filename,
             headers: headers,
-            directory: '$_sharedDir/${_safe(rec.showTitle)}',
+            directory:
+                '$_sharedDir/${_safe(rec.showTitle)}/.direct/${rec.id}/${rec.createdAt}',
             baseDirectory: BaseDirectory.applicationDocuments,
             updates: Updates.statusAndProgress,
             retries: 5,
             allowPause: true,
             displayName: displayName,
           );
+    await _restoreDirectDownloads();
+    if (_isCanceled(rec.id)) return;
+    final journal = await DownloadService.directJournal();
+    await journal.save({'id': rec.id, 'task': task.toJson()});
+    if (_isCanceled(rec.id)) {
+      await journal.remove(rec.id);
+      return;
+    }
     _tasks[rec.id] = task;
     // Mark it waiting ("Queued"); the queue enqueues it when a parallel slot is
     // free (→ enqueued/running in _onUpdate). Start failures come back via
     // _mp4Queue.enqueueErrors + _onUpdate's failed case.
-    _put(rec.copyWith(status: DownloadStatus.queued, progress: 0));
+    // From the current record: subtitles may have been saved since [rec].
+    _put(
+      (_records[rec.id] ?? rec).copyWith(
+        status: DownloadStatus.queued,
+        progress: 0,
+      ),
+    );
     notifyListeners();
     _mp4Queue.add(task);
   }
@@ -799,7 +1023,9 @@ class DownloadManager extends ChangeNotifier {
     try {
       final docs = await getApplicationDocumentsDirectory();
       final safeShow = _safe(rec.showTitle);
-      final dir = Directory('${docs.path}/$_sharedDir/$safeShow');
+      final dir = Directory(
+        '${docs.path}/$_sharedDir/$safeShow/.hls/${rec.id}/${rec.createdAt}',
+      );
       await dir.create(recursive: true);
       // Download the concatenated TS to a local temp with an honest .ts name;
       // the main isolate finalizes it (remux → real .mp4 on Android, else keep
@@ -824,14 +1050,20 @@ class DownloadManager extends ChangeNotifier {
         'label': 'E${rec.episodeNumber?.toInt() ?? ''}',
         'showTitle': rec.showTitle,
         'sharedSubDir': '$_sharedDir/$safeShow',
-        // Custom SAF folder (if any): the isolate can't SAF-write, so it hands
-        // the local temp back and the main isolate moves it into this tree.
+        // Preserve the destination selected when this job was queued.
         'customUri': _downloadPrefs.locationUri,
+        'keepPrivate': _downloadPrefs.keepPrivate,
+        'notificationSubtitle': _notificationSubtitle(rec),
+        'subtitles': [for (final sub in source.subtitles) sub.toJson()],
+        'subtitleStem': '${safeShow}_E${rec.episodeNumber?.toInt() ?? ''}',
         // How many episodes run at once + segment connections per download.
         'parallel': _downloadPrefs.parallelDownloads,
         'connections': _downloadPrefs.connectionsPerDownload,
       };
       journal = await DownloadService.jobJournal();
+      final results = await DownloadService.resultsDir();
+      final oldResult = File('${results.path}/${rec.id}.json');
+      if (await oldResult.exists()) await oldResult.delete();
       await journal.save(job);
       if (_isCanceled(rec.id)) {
         await journal.remove(rec.id);
@@ -839,8 +1071,13 @@ class DownloadManager extends ChangeNotifier {
       }
 
       final service = DownloadService.instance;
-      if (!await service.isRunning()) await service.startService();
-      service.invoke('download', job);
+      if (await service.isRunning()) {
+        service.invoke('download', job);
+      } else if (!await service.startService()) {
+        if (_isCanceled(rec.id)) return;
+        _put(rec.copyWith(status: DownloadStatus.queued));
+        notifyListeners();
+      }
     } catch (_) {
       await journal?.remove(rec.id);
       if (_isCanceled(rec.id)) return;
@@ -867,34 +1104,29 @@ class DownloadManager extends ChangeNotifier {
     if (!Platform.isAndroid) return false;
     // A stream that kept its audio in a separate rendition left it beside the
     // video (see HlsDownloader); mux it back in so the episode has sound.
-    final audio = '$input$hlsAudioSuffix';
-    final hasAudio = await File(audio).exists();
+    final audio = [for (final f in await hlsAudioFiles(input)) f.path];
     try {
-      var ok = await _remux(input, output, hasAudio ? audio : null);
-      if (!ok && hasAudio) {
+      var ok = await _remux(input, output, audio);
+      if (!ok && audio.isNotEmpty) {
         // The audio file may be in a form the muxer can't read: a picture
         // without sound still beats losing the remux.
         debugPrint('[dl] remux with separate audio failed, retrying without');
-        ok = await _remux(input, output, null);
+        ok = await _remux(input, output, const []);
       }
       return ok;
     } catch (_) {
       return false;
     } finally {
-      if (hasAudio) {
-        try {
-          await File(audio).delete();
-        } catch (_) {}
-      }
+      await deleteHlsAudioFiles(input);
     }
   }
 
-  Future<bool> _remux(String input, String output, String? audio) async {
+  Future<bool> _remux(String input, String output, List<String> audio) async {
     final ok = await _downloadChannel
         .invokeMethod<bool>('remuxTsToMp4', {
           'input': input,
           'output': output,
-          'audio': ?audio,
+          if (audio.isNotEmpty) 'audio': audio,
         })
         // MediaMuxer can sit forever on a stream it cannot parse, and a
         // native call that never returns is not an error — nothing throws,
@@ -933,6 +1165,16 @@ class DownloadManager extends ChangeNotifier {
       return const [];
     }
   }
+
+  // iOS finishes HLS downloads by itself, even while the app is closed. It only
+  // knows the app's own storage, so they still have to move to a picked folder.
+  String? get _folderIos => Platform.isIOS ? _downloadPrefs.locationUri : null;
+
+  bool get _leavesAppStorageIos =>
+      _folderIos != null && !_downloadPrefs.keepPrivate;
+
+  String? _showDirIos(DownloadRecord rec) =>
+      Platform.isIOS ? '$_sharedDir/${_safe(rec.showTitle)}' : null;
 
   /// Finalizes an HLS download the isolate left as a local `.ts` temp: on Android
   /// remux it into a real, seekable `.mp4` (falling back to the `.ts` if the
@@ -999,7 +1241,7 @@ class DownloadManager extends ChangeNotifier {
     if (dest == VideoDestination.safTree) {
       final moved = await _moveIntoTree(
         publish,
-        customUri!,
+        await _showFolderIn(customUri!, dir.split('/').last),
         publish.split('/').last,
       );
       return moved ?? publish;
@@ -1030,7 +1272,7 @@ class DownloadManager extends ChangeNotifier {
     String subDir,
   ) async {
     try {
-      final dir = Directory('$volumeBase/$subDir');
+      final dir = Directory(pathInFolder(volumeBase, subDir));
       await dir.create(recursive: true);
       final dest = '${dir.path}/${localPath.split('/').last}';
       await File(localPath).copy(dest);
@@ -1076,64 +1318,16 @@ class DownloadManager extends ChangeNotifier {
       final dir = Directory('${docs.path}/$_sharedDir/$safeShow/subs');
       await dir.create(recursive: true);
       final epTag = 'E${rec.episodeNumber?.toInt() ?? ''}';
-      final saved = <OfflineSubtitle>[];
-      var idx = 0;
-      for (final sub in source.subtitles) {
-        idx++;
-        try {
-          final path =
-              '${dir.path}/${safeShow}_${epTag}_${_safe(sub.lang)}_$idx'
-              '${_subExt(sub.url, sub.format)}';
-          final resp = await _dio.get<List<int>>(
-            sub.url,
-            options: Options(
-              responseType: ResponseType.bytes,
-              headers: source.headers,
-            ),
-          );
-          final bytes = resp.data;
-          if (bytes == null || bytes.isEmpty) continue;
-          await File(path).writeAsBytes(bytes, flush: true);
-          saved.add(
-            OfflineSubtitle(
-              lang: sub.lang,
-              label: sub.label,
-              path: path,
-              isDefault: sub.isDefault,
-            ),
-          );
-        } catch (_) {
-          /* skip this track */
-        }
-      }
-      // HLS renditions, merged into one .vtt each. After the sidecars so an
-      // explicitly advertised track wins when a stream offers both.
-      if (fromHls) {
-        final seen = saved.map((s) => '${s.lang}|${s.label}').toSet();
-        final tracks = await HlsDownloader(_dio).fetchSubtitleTracks(
-          source.url,
-          source.headers ?? const {},
-          canceled: () => _records[rec.id]?.status == DownloadStatus.canceled,
-        );
-        for (final t in tracks) {
-          if (!seen.add('${t.lang}|${t.label}')) continue;
-          idx++;
-          try {
-            final path = '${dir.path}/${safeShow}_${epTag}_$idx.vtt';
-            await File(path).writeAsString(t.vtt, flush: true);
-            saved.add(
-              OfflineSubtitle(
-                lang: t.lang,
-                label: t.label,
-                path: path,
-                isDefault: t.isDefault,
-              ),
-            );
-          } catch (_) {
-            /* skip this track */
-          }
-        }
-      }
+      final saved = await downloadSubtitles(
+        dio: _dio,
+        directory: dir,
+        fileStem: '${safeShow}_$epTag',
+        url: source.url,
+        headers: source.headers ?? const {},
+        subtitles: source.subtitles,
+        fromHls: fromHls,
+        canceled: () => _isCanceled(rec.id),
+      );
       if (saved.isEmpty) return;
       // Re-read: the download may have been canceled/deleted while we fetched.
       final cur = _records[rec.id];
@@ -1162,7 +1356,7 @@ class DownloadManager extends ChangeNotifier {
   /// copy because MX Player's local subtitle scanner expects common sidecar
   /// formats such as SRT.
   Future<void> _publishExternalSubtitles(DownloadRecord rec) async {
-    if (!Platform.isAndroid || isAppleTv) return;
+    if (!(Platform.isAndroid || Platform.isIOS) || isAppleTv) return;
     final current = _records[rec.id] ?? rec;
     if (current.status != DownloadStatus.done ||
         current.filePath == null ||
@@ -1181,6 +1375,11 @@ class DownloadManager extends ChangeNotifier {
         locationUri: _downloadPrefs.locationUri,
       );
       if (destination == ExternalSubtitleDestination.privateStorage) {
+        return;
+      }
+      // An iPhone has no shared Downloads folder, only one the user picked.
+      if (Platform.isIOS &&
+          destination != ExternalSubtitleDestination.besideVideo) {
         return;
       }
       final safTreeUri =
@@ -1257,7 +1456,7 @@ class DownloadManager extends ChangeNotifier {
         } else if (destination == ExternalSubtitleDestination.safTree) {
           publicPath = await _moveIntoTree(
             staged.path,
-            safTreeUri!,
+            await _showFolderIn(safTreeUri!, current.showTitle),
             filename,
             mimeType: _subtitleMimeType(ext),
           );
@@ -1328,6 +1527,9 @@ class DownloadManager extends ChangeNotifier {
         latest.status == DownloadStatus.done &&
         latest.subtitles.any((s) => !processedPaths.contains(s.path))) {
       await _publishExternalSubtitles(latest);
+    } else if (latest != null) {
+      // Last, so the info file can name the public subtitles too.
+      unawaited(_infoWriter?.writeVideo(latest));
     }
   }
 
@@ -1350,16 +1552,41 @@ class DownloadManager extends ChangeNotifier {
   // ── Controls ───────────────────────────────────────────────────────────────
 
   Future<void> pause(DownloadRecord rec) async {
+    final current = _records[rec.id];
+    if (current == null ||
+        !current.isActive ||
+        current.status == DownloadStatus.finalizing)
+      return;
     if (rec.isTorrent) {
       try {
         await _torrentSvc.pause(rec.id);
       } catch (_) {}
-      _put(rec.copyWith(status: DownloadStatus.paused));
+      _put(current.copyWith(status: DownloadStatus.paused));
       notifyListeners();
       return;
     }
-    final t = _tasks[rec.id];
-    if (t != null) await _fileDownloader.pause(t);
+    final task = _tasks[rec.id];
+    if (task != null) {
+      if (_mp4Queue.waiting.unorderedElements.contains(task)) {
+        await _mp4Queue.pauseAll(tasks: [task]);
+        _put(current.copyWith(status: DownloadStatus.paused));
+        notifyListeners();
+      } else {
+        await _fileDownloader.pause(task);
+      }
+      return;
+    }
+    final journal = await DownloadService.jobJournal();
+    final job = await journal.job(rec.id);
+    if (job == null || _isCanceled(rec.id)) return;
+    await journal.save({...job, 'paused': true});
+    if (_isCanceled(rec.id)) {
+      await journal.remove(rec.id);
+      return;
+    }
+    _put((_records[rec.id] ?? current).copyWith(status: DownloadStatus.paused));
+    DownloadService.instance.invoke('pause', {'id': rec.id});
+    notifyListeners();
   }
 
   Future<void> resume(DownloadRecord rec) async {
@@ -1371,11 +1598,34 @@ class DownloadManager extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final t = _tasks[rec.id];
-    if (t != null) {
-      await _fileDownloader.resume(t);
+    final task = _tasks[rec.id];
+    if (task != null) {
+      final waiting = _mp4Queue.waiting.unorderedElements.contains(task);
+      if (waiting || !await _fileDownloader.resume(task)) {
+        if (_isCanceled(rec.id)) return;
+        _put(rec.copyWith(status: DownloadStatus.queued));
+        notifyListeners();
+        if (waiting) {
+          await _mp4Queue.resumeAll(tasks: [task]);
+        } else {
+          _mp4Queue.add(task);
+        }
+      }
+      return;
+    }
+    final journal = await DownloadService.jobJournal();
+    final job = await journal.job(rec.id);
+    if (_isCanceled(rec.id)) return;
+    if (job != null) {
+      await journal.save({...job, 'paused': false});
+      if (_isCanceled(rec.id)) {
+        await journal.remove(rec.id);
+        return;
+      }
+      _put(rec.copyWith(status: DownloadStatus.queued));
+      notifyListeners();
+      await reconcileBackgroundResults();
     } else {
-      // Task object lost (e.g. after restart) — re-resolve and enqueue.
       await _resolveAndEnqueue(rec.copyWith(status: DownloadStatus.queued));
     }
   }
@@ -1409,6 +1659,7 @@ class DownloadManager extends ChangeNotifier {
       return;
     }
     _mp4Queue.removeTasksWithIds([rec.id]); // drop it if still waiting in line
+    await _forgetDirectJob(rec.id);
     try {
       await _fileDownloader.cancelTaskWithId(
         rec.id,
@@ -1447,6 +1698,8 @@ class DownloadManager extends ChangeNotifier {
       } catch (_) {}
       torrentProgress.remove(rec.id);
     }
+    _mp4Queue.removeTasksWithIds([rec.id]);
+    await _forgetDirectJob(rec.id);
     try {
       await _fileDownloader.cancelTaskWithId(rec.id);
     } catch (_) {}
@@ -1461,6 +1714,18 @@ class DownloadManager extends ChangeNotifier {
       } catch (_) {}
     }
     _tasks.remove(rec.id);
+    final siblings = _records.values.where(
+      (r) => r.id != rec.id && r.showTitle == rec.showTitle,
+    );
+    unawaited(
+      _infoWriter?.remove(
+        rec.id,
+        rec.filePath,
+        unusedArt: {?rec.cover, ?rec.episodeThumbnail}.difference({
+          for (final r in siblings) ...{?r.cover, ?r.episodeThumbnail},
+        }),
+      ),
+    );
     // Remove any saved subtitle sidecar files too.
     for (final s in rec.subtitles) {
       try {
@@ -1534,6 +1799,21 @@ class DownloadManager extends ChangeNotifier {
   /// Move a finished local file into a user-picked SAF tree (via native
   /// DocumentFile — works without a foreground activity). Returns the new
   /// content:// URI, or null on failure so the caller keeps the local path.
+  /// A folder named after the show inside the user's picked folder, made on
+  /// demand and reused for every later episode. Falls back to the picked folder
+  /// itself if the provider refuses, so a download is never lost to this.
+  Future<String> _showFolderIn(String treeUri, String showTitle) async {
+    try {
+      final dir = await _fileDownloader.uri.createDirectory(
+        Uri.parse(treeUri),
+        _safe(showTitle),
+      );
+      return dir.toString();
+    } catch (_) {
+      return treeUri;
+    }
+  }
+
   Future<String?> _moveIntoTree(
     String localPath,
     String treeUri,
@@ -1589,6 +1869,10 @@ class DownloadManager extends ChangeNotifier {
           }
           continue; // file present → keep
         }
+        if (Platform.isIOS && inPickedFolderIos(fp)) {
+          if (await deletedFromPickedFolder(fp)) gone.add(rec.id);
+          continue;
+        }
         // Storage is "available" if ANY ancestor dir still exists (walk up), so
         // a missing file means it was deleted — not that the volume is unmounted.
         var storageOk = false;
@@ -1623,16 +1907,57 @@ class DownloadManager extends ChangeNotifier {
 
   // ── Update stream ──────────────────────────────────────────────────────────
 
+  String _notificationSubtitle(DownloadRecord record) => [
+    [
+      if (record.episodeSeason case final season?)
+        'S${season.toString().padLeft(2, '0')}',
+      if (record.episodeNumber case final episode?)
+        'E${episode.toInt().toString().padLeft(2, '0')}',
+    ].join(' '),
+    record.quality,
+  ].where((part) => part.isNotEmpty).join(' · ');
+
   Future<void> _onUpdate(TaskUpdate update) async {
     final id = update.task.taskId;
     final rec = _records[id];
     if (rec == null) return;
     // Ignore late updates for a download the user canceled/deleted, so a
     // trailing progress/running event can't flip it back to "downloading".
-    if (rec.status == DownloadStatus.canceled) return;
+    if (rec.status == DownloadStatus.canceled ||
+        rec.status == DownloadStatus.done ||
+        _directFinalizing.contains(id))
+      return;
+    final currentTask = _tasks[id];
+    if (currentTask != null &&
+        currentTask.creationTime.millisecondsSinceEpoch !=
+            update.task.creationTime.millisecondsSinceEpoch)
+      return;
 
     if (update is TaskProgressUpdate) {
+      if (rec.status == DownloadStatus.paused) return;
       if (update.progress >= 0) {
+        liveStats[id] = (
+          bytes: update.expectedFileSize > 0
+              ? (update.expectedFileSize * update.progress).round()
+              : 0,
+          speed: update.networkSpeed > 0 ? update.networkSpeed * 1000000 : 0,
+        );
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (now - (_directNotificationAt[id] ?? 0) >= 900) {
+          _directNotificationAt[id] = now;
+          DownloadService.observe({
+            'id': id,
+            'status': 'progress',
+            'title': rec.showTitle,
+            'subtitle': _notificationSubtitle(rec),
+            'progress': update.progress,
+            if (update.expectedFileSize > 0) ...{
+              'total': update.expectedFileSize,
+              'bytes': (update.expectedFileSize * update.progress).round(),
+            },
+            if (update.networkSpeed > 0) 'speed': update.networkSpeed * 1000000,
+          });
+        }
         _put(
           rec.copyWith(
             status: DownloadStatus.downloading,
@@ -1648,6 +1973,21 @@ class DownloadManager extends ChangeNotifier {
     }
 
     if (update is TaskStatusUpdate) {
+      if (update.status.isFinalState) _directNotificationAt.remove(id);
+      DownloadService.observe({
+        'id': id,
+        'title': rec.showTitle,
+        'subtitle': _notificationSubtitle(rec),
+        'status': switch (update.status) {
+          TaskStatus.enqueued => 'queued',
+          TaskStatus.running => 'downloading',
+          TaskStatus.paused => 'paused',
+          TaskStatus.complete => 'finalizing',
+          TaskStatus.canceled => 'canceled',
+          TaskStatus.notFound || TaskStatus.failed => 'done',
+          TaskStatus.waitingToRetry => 'retrying',
+        },
+      });
       switch (update.status) {
         case TaskStatus.enqueued:
           _put(rec.copyWith(status: DownloadStatus.queued));
@@ -1656,26 +1996,39 @@ class DownloadManager extends ChangeNotifier {
         case TaskStatus.paused:
           _put(rec.copyWith(status: DownloadStatus.paused));
         case TaskStatus.complete:
-          await _finish(rec, update.task as DownloadTask, update.mimeType);
+          if (update.task case final DownloadTask task) {
+            _directFinalizing.add(id);
+            _put(rec.copyWith(status: DownloadStatus.finalizing));
+            notifyListeners();
+            try {
+              await _finish(rec, task, update.mimeType);
+            } finally {
+              _directFinalizing.remove(id);
+              DownloadService.observe({'id': id, 'status': 'done'});
+              if (_tasks[id]?.creationTime.millisecondsSinceEpoch ==
+                  task.creationTime.millisecondsSinceEpoch) {
+                await _forgetDirectJob(id);
+              }
+            }
+          }
         case TaskStatus.canceled:
           _put(rec.copyWith(status: DownloadStatus.canceled));
         case TaskStatus.notFound:
         case TaskStatus.failed:
+          await _forgetDirectJob(id);
           AppLogger.instance.log(
-            '[download] MP4 ${update.status.name} — ${rec.showTitle} · '
-            '${rec.episodeTitle} [${rec.quality}]: '
-            '${update.exception?.description ?? 'no detail'}',
+            '[download.lifecycle] $id direct transfer ${update.status.name}',
             level: 'E',
           );
           if (await _tryNext(rec)) return; // fall through to the next mirror
           _put(
             rec.copyWith(
               status: DownloadStatus.failed,
-              error: () => update.exception?.description ?? 'Download failed',
+              error: () => 'Download failed',
             ),
           );
         case TaskStatus.waitingToRetry:
-          _put(rec.copyWith(status: DownloadStatus.downloading));
+          _put(rec.copyWith(status: DownloadStatus.retrying));
       }
       notifyListeners();
     }
@@ -1872,9 +2225,40 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
+  static const _iosActivity = MethodChannel('zangetsu/download_activity');
+  final _iosActivityAt = <String, int>{};
+
+  Future<void> _observeIosActivity(DownloadRecord rec) async {
+    try {
+      await _iosActivity.invokeMethod<void>('observe', {
+        'id': rec.id,
+        'title': rec.showTitle,
+        'subtitle': _notificationSubtitle(rec),
+        'status': rec.status.name,
+        'progress': rec.progress,
+      });
+    } on MissingPluginException {
+      // Older builds and Apple TV do not expose ActivityKit.
+    } on PlatformException {
+      // The download must not depend on notification delivery.
+    }
+  }
+
   void _put(DownloadRecord rec) {
+    final previous = _records[rec.id];
     _records[rec.id] = rec;
     _box.put(rec.id, rec.toMap());
+    if (!Platform.isIOS || isAppleTv) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (previous?.status != rec.status ||
+        now - (_iosActivityAt[rec.id] ?? 0) >= 2000) {
+      if (rec.isActive) {
+        _iosActivityAt[rec.id] = now;
+      } else {
+        _iosActivityAt.remove(rec.id);
+      }
+      unawaited(_observeIosActivity(rec));
+    }
   }
 
   /// Deterministic record id. Includes the SHOW id because providers like
@@ -1894,20 +2278,6 @@ class DownloadManager extends ChangeNotifier {
       if (path.endsWith(e)) return e;
     }
     return '.mp4';
-  }
-
-  /// Subtitle file extension (incl. dot) from the url, then the declared
-  /// [format], defaulting to .vtt.
-  static String _subExt(String url, String? format) {
-    final path = (Uri.tryParse(url)?.path ?? url).toLowerCase();
-    for (final e in const ['.vtt', '.srt', '.ass', '.ssa', '.sub']) {
-      if (path.endsWith(e)) return e;
-    }
-    final f = (format ?? '').toLowerCase();
-    if (f.contains('srt')) return '.srt';
-    if (f.contains('ass')) return '.ass';
-    if (f.contains('ssa')) return '.ssa';
-    return '.vtt';
   }
 
   /// HLS sources route through the in-app segment downloader; everything else

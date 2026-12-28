@@ -123,9 +123,14 @@ class _NativeHeroTrailerState extends State<_NativeHeroTrailer>
     final hdUrl = sl<PlaybackPrefs>().trailerHd
         ? (await svc.streamUrlHd(widget.videoId))?.video
         : null;
+    if (!mounted) return;
     final url = hdUrl ?? await svc.streamUrl(widget.videoId, low: true);
     if (!mounted) return;
     if (url == null || url.isEmpty) {
+      AppLogger.instance.log(
+        '[trailer] ${widget.videoId} no playable link, keeping the cover',
+        level: 'W',
+      );
       setState(() => _errored = true);
       return;
     }
@@ -160,10 +165,17 @@ class _NativeHeroTrailerState extends State<_NativeHeroTrailer>
       }
       final value = player.value;
       if (value.hasError) {
-        if (!_errored) setState(() => _errored = true);
+        if (!_errored) {
+          AppLogger.instance.log(
+            '[trailer] ${widget.videoId} player error: ${value.errorDescription}',
+            level: 'W',
+          );
+          setState(() => _errored = true);
+        }
       } else if (value.position > Duration.zero && !value.isBuffering) {
         if (!progressed.isCompleted) progressed.complete();
         if (!_ready) {
+          AppLogger.instance.log('[trailer] ${widget.videoId} playing');
           setState(() => _ready = true);
           _startBarWatch();
         }

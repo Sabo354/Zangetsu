@@ -46,6 +46,13 @@ object PhonePlayerIntent {
     const val EXTRA_DISK_CACHE_GB = "diskCacheGb"
     const val EXTRA_SPEED = "defaultSpeed"
     const val EXTRA_HOLD_SPEED = "holdSpeed"
+    const val EXTRA_GESTURE_CONTROLS = "gestureControls" // brightness / volume swipes
+    const val EXTRA_SWIPE_SEEK = "swipeSeek"
+    const val EXTRA_NEXT_EPISODES = "nextEpisodes" // per episode: the index Next opens
+    const val EXTRA_CLOSE_CONFIRMATION = "closeConfirmation" // direct, double_back, confirm
+    const val EXTRA_CLOSE_STRINGS = "closeStrings"
+    const val EXTRA_SHOW_QUALITY = "showQuality"
+    const val EXTRA_AUTO_TRANSLATE_TO = "autoTranslateTo" // language code, or empty for off
     const val EXTRA_SUB_SCALE = "subtitleScale"
     const val EXTRA_SUB_FG = "subtitleFgColor"
     const val EXTRA_SUB_BG_COLOR = "subtitleBgColor"
@@ -53,6 +60,8 @@ object PhonePlayerIntent {
     const val EXTRA_SUB_OUTLINE_WIDTH = "subtitleOutlineWidth"
     const val EXTRA_SUB_EDGE_COLOR = "subtitleEdgeColor"
     const val EXTRA_SUB_PREFERENCE = "subtitlePreference"
+    const val EXTRA_AUDIO_PREFERENCE = "audioPreference" // "language|title", or empty
+    const val EXTRA_PREFERRED_QUALITY = "preferredQuality" // height, or QUALITY_AUTO / QUALITY_HIGHEST
     const val EXTRA_SUB_POSITION = "subtitlePosition"
     const val EXTRA_SUB_FONT = "subtitleFontPath"
     const val EXTRA_AUTO_RESUME = "autoResume"
@@ -81,12 +90,15 @@ object PhonePlayerIntent {
     const val EXTRA_SESSION = "sessionId" // Dart session; guards late updates
     const val EXTRA_AUTO_ENGINE_FALLBACK = "autoPlayerFallback"
     const val EXTRA_AMBIENT_ENABLED = "ambientPlayer"
+    const val EXTRA_SERVER_FAIL_TOAST = "serverFailToast"
     const val EXTRA_AMBIENT_LANDSCAPE = "ambientLandscape"
     const val EXTRA_DEFAULT_ASPECT = "defaultAspect"
     const val EXTRA_SEEKBAR_STYLE = "seekbarStyle"
 
     const val EXTRA_PLAYER_UI_STYLE = "playerUiStyle"
+    const val EXTRA_PLAYER_RESPECT_NOTCH = "playerRespectNotch"
     const val EXTRA_PLAYER_GLASS_BLUR = "playerGlassBlur"
+    const val EXTRA_PLAYER_SHEET_SIDE = "playerSheetSide"   // bottom | left | right (landscape)
     const val EXTRA_GLASS_TITLE_LOGO = "glassTitleLogo"
     const val EXTRA_GLASS_LOGO_HEADERS = "glassLogoHeaders"
     const val EXTRA_GLASS_EPISODE_LABELS = "glassEpisodeLabels"

@@ -15,8 +15,12 @@ import '../profiles/profile_scope.dart';
 ///  - manga: pos = page index, total = page count.
 ///  - novel: pos = scroll permille (0–1000), total = 1000.
 class ReadStore {
-  ReadStore({String? Function()? currentProfileId})
+  ReadStore({String? Function()? currentProfileId, this.onChapterFinished})
     : _currentProfileId = currentProfileId;
+
+  /// Called once, the moment a chapter is first read to the end (never for
+  /// hand-marked ones). Feeds the Stats activity log.
+  final void Function()? onChapterFinished;
 
   final String? Function()? _currentProfileId;
   String get _profileId => _currentProfileId?.call() ?? kDefaultProfileId;
@@ -79,7 +83,11 @@ class ReadStore {
     // flag on the next autosave and the chapter quietly un-marked itself.
     final prev = _box.get(key);
     final wasMarkedRead = prev?['read'] == true;
-    final wasFinished = finished(sourceId, showId, chapterId);
+    final wasFinished = _countsAsRead(
+      (prev?['pos'] as num?)?.toInt() ?? 0,
+      (prev?['total'] as num?)?.toInt() ?? 0,
+    );
+    final wasMarkFinished = finished(sourceId, showId, chapterId);
     final sentence = sentenceIndex ?? prev?['sentenceIndex'];
     await _box.put(key, {
       'pos': pos,
@@ -91,8 +99,14 @@ class ReadStore {
     // change in read/unread matters to listeners (library unread counter),
     // so don't wake them for every position write — that rebuilt the
     // library mid-scroll and made the reader stutter.
-    if (finished(sourceId, showId, chapterId) != wasFinished) {
+    if (finished(sourceId, showId, chapterId) != wasMarkFinished) {
       changes.value++;
+    }
+    if (!sourceId.startsWith('local:') &&
+        !wasMarkedRead &&
+        !wasFinished &&
+        _countsAsRead(pos, total)) {
+      onChapterFinished?.call();
     }
   }
 
@@ -193,8 +207,46 @@ class ReadStore {
     final raw = _box.get(_key(sourceId, showId, chapterId));
     if (raw is Map && raw['read'] == true) return true;
     final mark = get(sourceId, showId, chapterId);
-    if (mark == null || mark.total <= 0) return false;
-    if (mark.total == 1000) return mark.pos >= 950; // novel: 95% of permille
+    if (mark == null) return false;
+    return _readByPosition(mark.pos, mark.total);
+  }
+
+  /// One pass over this profile's positions: how many chapters were read to
+  /// the end and the `sourceId::showId` of every title with at least one.
+  /// Hand-marked ones don't count, so the stats can't be pumped by
+  /// long-pressing a whole list.
+  ({int count, Set<String> shows}) finishedSummary() {
+    if (!Hive.isBoxOpen(boxName)) return (count: 0, shows: <String>{});
+    final prefix = _profileId == kDefaultProfileId
+        ? ''
+        : profileScopePrefix(_profileId);
+    var count = 0;
+    final shows = <String>{};
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null || m['read'] == true) continue;
+      if (!_countsAsRead(
+        (m['pos'] as num?)?.toInt() ?? 0,
+        (m['total'] as num?)?.toInt() ?? 0,
+      )) {
+        continue;
+      }
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.first.startsWith('local:')) continue; // the user's own files
+      count++;
+      if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
+    }
+    return (count: count, shows: shows);
+  }
+
+  /// A 1-page "chapter" is finished the moment it opens; don't count it.
+  static bool _countsAsRead(int pos, int total) =>
+      total >= 2 && _readByPosition(pos, total);
+
+  static bool _readByPosition(int pos, int total) {
+    if (total <= 0) return false;
+    if (total == 1000) return pos >= 950; // novel: 95% of permille
     // Manga: 95% of the way through, not the literal last page. Vertical
     // (webtoon) position is estimated proportionally from scroll pixels, which
     // assumes uniform page heights — manhwa pages vary wildly and the reader
@@ -204,7 +256,7 @@ class ReadStore {
     // unreachable and the chapter could never be marked read — which also
     // meant it never scrobbled. 95% matches the novel rule above and the
     // player's 92%.
-    final last = mark.total - 1;
-    return mark.pos >= last || mark.pos >= last * 0.95;
+    final last = total - 1;
+    return pos >= last || pos >= last * 0.95;
   }
 }

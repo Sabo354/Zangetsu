@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import '../settings/settings_controls.dart';
 import '../settings/settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/app_toast.dart';
 
 import '../../core/announce/announcement.dart';
 import '../../core/app_mode.dart';
@@ -18,6 +22,10 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/states.dart';
 import '../announce/announcement_sheet.dart';
+import '../auth/auth_cubit.dart';
+import '../comments/open_comment_thread.dart';
+import '../comments/comment_notifications.dart';
+import '../comments/comments_models.dart' show CommentsException;
 import '../detail/detail_screen.dart';
 import '../sources/providers_hub_screen.dart';
 import 'subscriptions_screen_tv.dart';
@@ -42,11 +50,111 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   /// is hidden here first.
   final Set<String> _hidden = {};
 
+  /// Replies and other things that happened to your comments (from the server).
+  List<CommentNotification> _comments = const [];
+  int? _commentsNext;
+
   @override
   void initState() {
     super.initState();
     // Viewing the list clears the "new announcement" badge.
     _announcements.markAllSeen();
+    unawaited(_loadComments());
+  }
+
+  bool get _signedIn =>
+      sl.isRegistered<AuthCubit>() && sl<AuthCubit>().state.isLoggedIn;
+
+  Future<void> _loadComments({bool more = false}) async {
+    if (!_signedIn || !sl.isRegistered<CommentNotificationsApi>()) return;
+    try {
+      final api = sl<CommentNotificationsApi>();
+      final page = await api.list(after: more ? _commentsNext : null);
+      if (!mounted) return;
+      setState(() {
+        _comments = more ? [..._comments, ...page.items] : page.items;
+        _commentsNext = page.next;
+      });
+      // Opening the list reads them; they stay highlighted for this visit.
+      if (!more && page.unread > 0) {
+        await api.markRead();
+        commentUnread.value = 0;
+      }
+    } on CommentsException {
+      // offline or signed out: the rest of the screen still works
+    }
+  }
+
+  Future<void> _commentSettings() async {
+    final api = sl<CommentNotificationsApi>();
+    NotifPrefs prefs;
+    try {
+      prefs = await api.prefs();
+    } on CommentsException {
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheet) => SettingsControls(
+        child: StatefulBuilder(
+          builder: (sheet, setSheet) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  title: const Text('Replies to my comments'),
+                  value: prefs.replies,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(replies: v));
+                    unawaited(api.setPrefs(replies: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Upvote milestones'),
+                  subtitle: const Text(
+                    'When a comment hits 5, 10, 25, 50, 100…',
+                  ),
+                  value: prefs.votes,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(votes: v));
+                    unawaited(api.setPrefs(votes: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Moderator actions'),
+                  subtitle: const Text('A comment hidden or removed, a ban'),
+                  value: prefs.moderation,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(moderation: v));
+                    unawaited(api.setPrefs(moderation: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Show the comment text'),
+                  subtitle: const Text('Off: only says who replied'),
+                  value: prefs.previews,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(previews: v));
+                    unawaited(api.setPrefs(previews: v));
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.volume_off_outlined),
+                  title: const Text('Muted threads'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    unawaited(_mutedThreads());
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openDetail(Subscription s) async {
@@ -175,26 +283,35 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       for (final a in _announcements.all())
         if (!_hidden.contains(a.id)) a,
     ];
-    final empty = subs.isEmpty && announcements.isEmpty;
+    final empty = subs.isEmpty && announcements.isEmpty && _comments.isEmpty;
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.notifications,
-      glassActions: [
-        if (announcements.isNotEmpty)
-          FloatingGlassClusterAction(
-            icon: Icons.delete_sweep_rounded,
-            iconSize: 20,
-            tooltip: context.l10n.clearAll,
-            onPressed: _clearAnnouncements,
-          ),
-        if (subs.isNotEmpty)
-          FloatingGlassClusterAction(
-            icon: Icons.refresh_rounded,
-            iconSize: 20,
-            tooltip: context.l10n.checkNow,
-            onPressed: _checkNow,
-          ),
-      ],
+      floatingActions: FloatingGlassActionGroup(
+        children: [
+          if (_signedIn)
+            FloatingGlassClusterAction(
+              icon: Icons.tune_rounded,
+              iconSize: 20,
+              tooltip: 'Comment notifications',
+              onPressed: _commentSettings,
+            ),
+          if (announcements.isNotEmpty)
+            FloatingGlassClusterAction(
+              icon: Icons.delete_sweep_rounded,
+              iconSize: 20,
+              tooltip: context.l10n.clearAll,
+              onPressed: _clearAnnouncements,
+            ),
+          if (subs.isNotEmpty)
+            FloatingGlassClusterAction(
+              icon: Icons.refresh_rounded,
+              iconSize: 20,
+              tooltip: context.l10n.checkNow,
+              onPressed: _checkNow,
+            ),
+        ],
+      ),
       body: empty
           ? EmptyState(
               icon: Icons.notifications_none_rounded,
@@ -203,6 +320,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           : ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
+                if (_comments.isNotEmpty) ...[
+                  _header('Comments'),
+                  for (final n in _comments) _commentTile(n),
+                  if (_commentsNext != null)
+                    TextButton(
+                      onPressed: () => _loadComments(more: true),
+                      child: const Text('Load more'),
+                    ),
+                  const SizedBox(height: 8),
+                ],
                 if (announcements.isNotEmpty) ...[
                   _header(context.l10n.announcements),
                   for (final a in announcements) _announcementTile(a),
@@ -228,6 +355,143 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       ),
     ),
   );
+
+  Widget _commentTile(CommentNotification n) {
+    final place = n.where;
+    final text = n.preview == null
+        ? place
+        : (place == null ? n.preview : '$place · ${n.preview}');
+    return ListTile(
+      // a ban or a new role has no thread to go to
+      onTap: n.subjectKey == null
+          ? null
+          : () => openCommentThread(n.subjectKey, commentId: n.commentId),
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: AppColors.accent.withValues(alpha: 0.14),
+        child: Icon(
+          switch (n.kind) {
+            'votes' => Icons.arrow_upward_rounded,
+            'moderation' => Icons.shield_outlined,
+            _ => Icons.reply_rounded,
+          },
+          color: AppColors.accent,
+          size: 20,
+        ),
+      ),
+      title: Text(
+        n.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.body.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: n.read ? FontWeight.w400 : FontWeight.w700,
+        ),
+      ),
+      subtitle: text == null
+          ? null
+          : Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption,
+            ),
+      trailing: n.isReply && n.threadId != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!n.read)
+                  Icon(Icons.circle, size: 10, color: AppColors.accent),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: (_) => _muteThread(n.threadId!),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'mute',
+                      child: Text('Mute this thread'),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : n.read
+          ? null
+          : Icon(Icons.circle, size: 10, color: AppColors.accent),
+    );
+  }
+
+  Future<void> _muteThread(int thread) async {
+    try {
+      await sl<CommentNotificationsApi>().muteThread(thread);
+      if (!mounted) return;
+      // the server read that thread's notifications; show it here too, now
+      setState(() {
+        _comments = [
+          for (final c in _comments)
+            c.isReply && c.threadId == thread ? c.asRead() : c,
+        ];
+      });
+      showAppToast(
+        context,
+        'Thread muted. Undo it in the notification settings.',
+      );
+    } on CommentsException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    }
+  }
+
+  /// The threads that are muted, each with an Unmute button.
+  Future<void> _mutedThreads() async {
+    final api = sl<CommentNotificationsApi>();
+    List<MutedThread> list;
+    try {
+      list = await api.mutedThreads();
+    } on CommentsException {
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: list.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No muted threads.'),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final t in list)
+                      ListTile(
+                        title: Text(
+                          t.preview ?? 'A comment',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: commentPlace(t.subjectKey) == null
+                            ? null
+                            : Text(commentPlace(t.subjectKey)!),
+                        trailing: TextButton(
+                          onPressed: () async {
+                            try {
+                              await api.muteThread(t.threadId, muted: false);
+                              setSheet(() => list = [...list]..remove(t));
+                            } on CommentsException catch (e) {
+                              if (sheet.mounted) showAppToast(sheet, e.message);
+                            }
+                          },
+                          child: const Text('Unmute'),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 
   Widget _announcementTile(Announcement a) {
     final (icon, tint) = switch (a.type) {

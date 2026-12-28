@@ -65,6 +65,7 @@ class ReadEntry {
     required this.total,
     required this.updatedMs,
     required this.type,
+    this.malId,
   });
 
   final String sourceId, showId, title, chapterId, chapterUrl;
@@ -76,6 +77,15 @@ class ReadEntry {
   /// manga or novel — which reader [showId]'s chapters open in. See
   /// [readEntryTypeFromName] for the missing/legacy-row default.
   final ProviderType type;
+
+  /// MAL id the reader was opened with, so Continue Reading lands on the same
+  /// comment thread as the Detail page. Local only (not a cloud column).
+  final int? malId;
+
+  /// [malId], else the id inside a canonical `mal:N` showId.
+  int? get commentMalId =>
+      malId ??
+      int.tryParse(RegExp(r'^mal:(\d+)$').firstMatch(showId)?.group(1) ?? '');
 
   /// URL used to reopen the title's detail page. Metadata-backed titles have
   /// a stable ID such as `mal:42`/`al:42` but must be routed by their `zm://`
@@ -129,6 +139,7 @@ class ReadEntry {
     'total': total,
     'updatedMs': updatedMs,
     'type': type.name,
+    if (malId != null) 'malId': malId,
   };
 
   factory ReadEntry.fromJson(Map<String, dynamic> m) => ReadEntry(
@@ -144,6 +155,7 @@ class ReadEntry {
     total: (m['total'] as num?)?.toInt() ?? 0,
     updatedMs: (m['updatedMs'] as num?)?.toInt() ?? 0,
     type: readEntryTypeFromName(m['type'] as String?),
+    malId: (m['malId'] as num?)?.toInt(),
   );
 }
 
@@ -426,6 +438,15 @@ class ReadHistory {
   /// the cloud push is throttled unless [flush] is true.
   Future<void> save(ReadEntry e, {bool flush = false}) async {
     if (IncognitoMode.on) return; // incognito: don't record what's read
+    // The user's own files stay on this phone, and this list is synced.
+    if (e.sourceId.startsWith('local:')) return;
+    await _store(e, flush: flush);
+  }
+
+  /// See [WatchHistory.restore].
+  Future<void> restore(ReadEntry e) => _store(e, flush: true);
+
+  Future<void> _store(ReadEntry e, {required bool flush}) async {
     final profileId = _profileId;
     final key = _key(e.sourceId, e.showId, profileId);
     await _box.put(key, e.toJson());

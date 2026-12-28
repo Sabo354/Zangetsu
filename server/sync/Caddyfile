@@ -1,8 +1,14 @@
 sync.zangetsu.online {
-	@authRouting path /auth-routing/v1.json
+	@authRouting path /auth-routing/v1.json /auth-templates/recovery.html
 	handle @authRouting {
 		root * /opt/zangetsu-sync/public
 		header Cache-Control "no-store"
+		file_server
+	}
+	@statsArt path /stats-art/*
+	handle @statsArt {
+		root * /opt/zangetsu-sync/public
+		header Cache-Control "public, max-age=86400"
 		file_server
 	}
 	@stremioRoutes path /stremio/v1/configuration /stremio/v1/seal /stremio/v1/open
@@ -16,9 +22,17 @@ sync.zangetsu.online {
 	handle @klipyRoutes {
 		reverse_proxy 127.0.0.1:3110
 	}
-	@syncRoutes path /history /profile_history /mylist /profile_mylist /list_categories /profile_list_categories /mylist_categories /profile_mylist_categories /mylist_sync_clock /mylist_sync_tombstones /reading_history /profile_reading_history /viewer_profiles /viewer_profile_deletions /backups /subscriptions /notifications /rpc/profile_lock
+	@syncRoutes path /history /profile_history /mylist /profile_mylist /list_categories /profile_list_categories /mylist_categories /profile_mylist_categories /mylist_sync_clock /mylist_sync_tombstones /mylist_series_groups /reading_history /profile_reading_history /viewer_profiles /viewer_profile_deletions /profile_stats /stats_art /backups /subscriptions /notifications /rpc/profile_lock
 	handle @syncRoutes {
 		reverse_proxy 127.0.0.1:3000
+	}
+	@commentsRpc path /rpc/comments_*
+	handle @commentsRpc {
+		reverse_proxy 127.0.0.1:3000
+	}
+	@commentsVerify path /comments-verify/*
+	handle @commentsVerify {
+		reverse_proxy 127.0.0.1:3112
 	}
 	handle {
 		respond "Not found" 404

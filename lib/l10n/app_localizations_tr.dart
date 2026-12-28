@@ -1334,6 +1334,32 @@ class AppLocalizationsTr extends AppLocalizations {
       'Gölgelendirici indirilemedi — ağı kontrol et';
 
   @override
+  String get animeUpscale => 'Anime yükseltici';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Animeyi en az 1440p\'ye, ekranın daha yüksekse ekran çözünürlüğüne yükseltir';
+
+  @override
+  String get animeSharpen => 'Anime çizgi keskinleştirici';
+
+  @override
+  String get animeSharpenDescription =>
+      'Anime çizgilerini onarır ve keskinleştirir';
+
+  @override
+  String get animeSharpenMode => 'Keskinlik düzeyi';
+
+  @override
+  String get animeSharpenPerformance => 'Performans';
+
+  @override
+  String get animeSharpenBalanced => 'Dengeli';
+
+  @override
+  String get animeSharpenQuality => 'Kalite';
+
+  @override
   String get anime4kEnhancement => 'Anime4K Geliştirme';
 
   @override
@@ -1613,11 +1639,20 @@ class AppLocalizationsTr extends AppLocalizations {
   String get animationStyle => 'Animasyon stili';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'Kendi rengini seçmek için Material You\'u kapat';
 
   @override
   String get downloadsZangetsu => 'İndirilenler › Zangetsu';
+
+  @override
+  String get insideTheApp => 'Uygulamanın içinde';
 
   @override
   String get removableDrive => 'Çıkarılabilir sürücü';
@@ -3002,9 +3037,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Tarayıcıda aç';
-
-  @override
   String get markAsRead => 'Okundu işaretle';
 
   @override
@@ -3268,7 +3300,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get relations => 'İlişkiler';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Genel bakış';
 
   @override
   String get director => 'Director';
@@ -3295,6 +3327,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return '$count bölüm izlendi olarak işaretlendi';
   }
+
+  @override
+  String get openInBrowser => 'Tarayıcıda aç';
 
   @override
   String get openInBrowserSubtitle => 'Bu bölümü kaynağın kendi sitesinde oku';
@@ -6326,6 +6361,22 @@ class AppLocalizationsTr extends AppLocalizations {
   String get settingsPosterLabels => 'Poster etiketleri';
 
   @override
+  String get settingsPosterBadgeStyle => 'Rozet stili';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Poster renkleri';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Klasik';
+
+  @override
+  String get settingsPosterBadgeTintedDescription =>
+      'İzlemeye Devam Et bölümündeki gibi rozetleri ve arka planlarını her posterin renkleriyle renklendirir';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Nötr koyu rozetler';
+
+  @override
   String get settingsPosterAudioLabel => 'Altyazı ve dublaj etiketi';
 
   @override
@@ -6499,6 +6550,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'Betik URL\'si (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Kazıyıcı seçin';
 
   @override
@@ -6644,6 +6698,29 @@ class AppLocalizationsTr extends AppLocalizations {
   String get playerGlassBlur => 'Cam bulanıklığı';
 
   @override
+  String get playerRespectNotch => 'Ekran çentiğini dikkate al';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Yatay modda oynatıcı kontrollerini kamera çentiğinden uzak tut';
+
+  @override
+  String get playerSheetSide => 'Menü konumu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Yatay modda oynatıcı menülerinin açıldığı yer. Dikeyde her zaman alttadır.';
+
+  @override
+  String get sheetSideBottom => 'Alt';
+
+  @override
+  String get sheetSideLeft => 'Sol';
+
+  @override
+  String get sheetSideRight => 'Sağ';
+
+  @override
   String get playerGlassBlurHelp => 'Nuvio Larp için geçerlidir.';
 
   @override
@@ -6658,4 +6735,828 @@ class AppLocalizationsTr extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'B$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Canlı indirme güncellemeleri';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Etkin indirmelerin ilerlemesini desteklenen Android sistem alanlarında gösterir.';
+
+  @override
+  String get downloadLiveUpdatesSettings => 'Sistem Canlı Güncelleme ayarları';
+
+  @override
+  String get playerTorrentFindingPeers => 'Eşler aranıyor…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Arabelleğe alınıyor %$percent';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Başlatılıyor…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Torrent’ler yalnızca Wi-Fi’de çalışır. Ayarlar › Torrent bölümünden torrent için mobil veriyi aç.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Bu torrent oynatılamadı: eş yok veya zaman aşımı. Başka bir kaynak dene.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
+
+  @override
+  String get torboxConnectedInstant => 'Bağlı · Anında';
+
+  @override
+  String get torboxAccount => 'Hesap';
+
+  @override
+  String get torboxSignIn => 'TorBox ile oturum aç';
+
+  @override
+  String get torboxEnterKey => 'API anahtarını gir';
+
+  @override
+  String get torboxTestConnection => 'Bağlantıyı test et';
+
+  @override
+  String get torboxInstantPlayback => 'Anında oynatma';
+
+  @override
+  String get torboxEnable => 'TorBox Instant özelliğini etkinleştir';
+
+  @override
+  String get torboxExcludeP2p =>
+      'Önbelleğe alınmamış P2P yayınlarını hariç tut';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'TorBox önbelleğe alındığını doğrulamadıkça torrentleri gizle. Doğrudan bağlantılar kullanılabilir.';
+
+  @override
+  String get torboxPrepareLinks => 'İlk bağlantıları önceden hazırla';
+
+  @override
+  String get torboxPlanFree => 'Ücretsiz';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox API anahtarını reddetti. Anahtarı kontrol edin veya yeniden bağlanın.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'TorBox hizmetine ulaşılamadı. Tekrar deneyin.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Bu bağlantıyı bu cihazda veya başka bir cihazda açıp aşağıdaki kodu girin.';
+
+  @override
+  String get torboxCopyLink => 'Bağlantıyı kopyala';
+
+  @override
+  String get torboxLinkCopied => 'Bağlantı kopyalandı';
+
+  @override
+  String get torboxDeviceWaiting => 'TorBox onayı bekleniyor…';
+
+  @override
+  String get torboxDeviceExpired => 'Kodun süresi doldu. Yeniden oturum açın.';
+
+  @override
+  String get torboxChecking => 'TorBox önbelleği kontrol ediliyor…';
+
+  @override
+  String get torboxCached => 'ÖNBELLEKTE';
+
+  @override
+  String get torboxUncached => 'ÖNBELLEKTE DEĞİL';
+
+  @override
+  String get torboxUnknown => 'BİLİNMİYOR';
+
+  @override
+  String get torboxLinkNotCached => 'Bu yayın artık TorBox önbelleğinde değil.';
+
+  @override
+  String get torboxStreamFilters => 'Yayın filtreleri';
+
+  @override
+  String get torboxMinQuality => 'En düşük kalite';
+
+  @override
+  String get torboxMaxResults => 'Eklenti başına en fazla sonuç';
+
+  @override
+  String get torboxUnlimited => 'Sınırsız';
+
+  @override
+  String get torboxLargestFirst => 'Önce en büyük';
+
+  @override
+  String get torboxSmallestFirst => 'Önce en küçük';
+
+  @override
+  String get torboxCodec => 'Video kodeği';
+
+  @override
+  String get torboxFilterExclude => 'Hariç tut';
+
+  @override
+  String get torboxFilterPrefer => 'Tercih et';
+
+  @override
+  String get torboxFilterOnly => 'Yalnızca';
+
+  @override
+  String get torboxFormatting => 'Biçimlendirme';
+
+  @override
+  String get torboxNameTemplate => 'Ad şablonu';
+
+  @override
+  String get torboxDescriptionTemplate => 'Açıklama şablonu';
+
+  @override
+  String get torboxResetFormatting => 'Biçimlendirmeyi sıfırla';
+
+  @override
+  String get torboxFormattingReset => 'Biçimlendirme sıfırlandı';
+
+  @override
+  String get torboxLivePreview => 'Canlı önizleme';
+
+  @override
+  String get torboxCompactPreset => 'Kısa';
+
+  @override
+  String get torboxDetailedPreset => 'Ayrıntılı';
+
+  @override
+  String get torboxDefaultPreview => 'Eklentinin özgün metnini kullanır';
+
+  @override
+  String get serverFailToast => 'Sunucu başarısız olunca bildir';
+
+  @override
+  String get serverFailToastDescription =>
+      'Bir sunucu başarısız olup oynatıcı başka birine geçtiğinde kısa bir mesaj gösterir';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Bu kaynak başlamadı. Deneniyor: $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Bu sunucu yanıt vermedi. Deneniyor: $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother =>
+      'Bu kaynak başarısız oldu. Başkası deneniyor';
+
+  @override
+  String get anotherServer => 'başka bir sunucu';
+
+  @override
+  String get playerCardFinding => 'Kaynaklar aranıyor…';
+
+  @override
+  String get playerCardStarting => 'Yayın başlatılıyor…';
+
+  @override
+  String playerCardResuming(String time) {
+    return '$time konumundan devam ediliyor';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Bölüm $number';
+  }
+
+  @override
+  String get srcUpdates => 'Güncellemeler';
+
+  @override
+  String get srcUpdateAll => 'Tümünü güncelle';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Tümünü güncelle $count';
+  }
+
+  @override
+  String get srcOneSource => '1 kaynak';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak güncellendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count tanesi güncellenemedi';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Henüz kaynak yok';
+
+  @override
+  String get srcNoAddonsYet => 'Henüz eklenti yok';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count eklenti',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return '$count kaldı';
+  }
+
+  @override
+  String get srcWaiting => 'Bekliyor';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at/$total';
+  }
+
+  @override
+  String get srcGroupReading => 'Manga ve Romanlar';
+
+  @override
+  String get srcGroupUniversal => 'Evrensel';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return '$name güncellenemedi: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Her şey güncel';
+
+  @override
+  String get srcSearchExtensions => 'Uzantı ara';
+
+  @override
+  String get srcMultiLanguage => 'Çok dilli';
+
+  @override
+  String get srcOther => 'Diğer';
+
+  @override
+  String get srcObsolete => 'Eskimiş';
+
+  @override
+  String get srcDown => 'Çalışmıyor';
+
+  @override
+  String get srcTurnOn => 'Aç';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Kaldır ($count kaynağı siler)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return '\"$query\" ile eşleşen kurulu kaynak yok.';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed/$total kurulu';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'Kurulu kaynak yok ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'Eklenmiş depo yok ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'Bu cihazda';
+
+  @override
+  String get srcLocked => 'Bu profil, ana profilin kaynaklarını kullanıyor.';
+
+  @override
+  String get srcLockedHint =>
+      'Kendi kaynaklarını kullanmak için profili düzenlerken \"Use primary sources\" seçeneğini kapat.';
+
+  @override
+  String get srcHide => 'Gizle';
+
+  @override
+  String get srcLatinSpanish => 'Latin İspanyolcası';
+
+  @override
+  String get srcMovies => 'Filmler';
+
+  @override
+  String get srcSeries => 'Diziler';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Çizgi film';
+
+  @override
+  String get srcAsianDrama => 'Asya dizileri';
+
+  @override
+  String get srcLiveTv => 'Canlı TV';
+
+  @override
+  String get srcDocumentary => 'Belgesel';
+
+  @override
+  String get srcAddMangayomiRepo => 'Mangayomi deposu ekle';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Henüz Mangayomi deposu yok.\nEklemek için \"$button\" seçeneğine dokun.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Henüz roman deposu yok.\nEklemek için \"$button\" seçeneğine dokun.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak eklendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'https:// ile başlayan bir bağlantı kullan';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'Bağlantı $file ile bitmeli';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'Bağlantı $file veya $other ile bitmeli';
+  }
+
+  @override
+  String get srcHaveRepo => 'Bu depo zaten ekli.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'Bu depo eklenemedi: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Depo ekle ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Depo bağlantısı';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return '$file ile biten bağlantıyı yapıştır';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'Kaynak ayarları yüklenemedi';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'Ayarlar yüklenemedi:\n$error';
+  }
+
+  @override
+  String get srcDeepTest => 'Derin test (her kaynaktan bir içerik açar)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak test ediliyor…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak derin test ediliyor…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$done kaynaktan $working tanesi sonuç verdi.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count tanesinde oynatılabilir içerik yok.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Sarılar yanıt verdi ama sonuç vermeyebilir; yalnızca kırmızılar çalışmıyor sayılır.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count oynatılabilir';
+  }
+
+  @override
+  String get srcOpensNothing => 'açılıyor ama oynatılacak bir şey yok';
+
+  @override
+  String get srcCantOpen => 'içerikler açılamıyor';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name aramadan kaldırıldı';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Video yok · $count içerik';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sonuç',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Eklenti isteği başarısız';
+
+  @override
+  String get stremioInstalled => 'Eklenti kuruldu';
+
+  @override
+  String get stremioUpdated => 'Eklenti güncellendi';
+
+  @override
+  String get stremioRemoved => 'Eklenti kaldırıldı';
+
+  @override
+  String get stremioEnabled => 'Eklenti açıldı';
+
+  @override
+  String get stremioDisabled => 'Eklenti kapatıldı';
+
+  @override
+  String get stremioMoved => 'Eklenti taşındı';
+
+  @override
+  String stremioUpdateName(String name) {
+    return '$name güncelle';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'Ayarlanmış eklenti URL’si';
+
+  @override
+  String get stremioPasteUrl => 'Eklentinin ayar sayfasındaki URL’yi yapıştır';
+
+  @override
+  String get stremioRemoveQuestion => 'Eklenti kaldırılsın mı?';
+
+  @override
+  String get stremioNoSettings => 'Bu eklentinin ayar sayfası yok';
+
+  @override
+  String get stremioSettingsFailed => 'Ayar sayfası açılamadı';
+
+  @override
+  String get stremioTitle => 'Stremio Eklentileri';
+
+  @override
+  String get stremioCatalogues => 'Kataloglar';
+
+  @override
+  String get stremioStreams => 'Yayınlar';
+
+  @override
+  String get stremioSyncPending => 'Eklenti eşitlemesi bekliyor';
+
+  @override
+  String get stremioRetrySync => 'Eşitlemeyi yeniden dene';
+
+  @override
+  String get stremioAddons => 'Eklentiler';
+
+  @override
+  String get stremioActive => 'Açık';
+
+  @override
+  String get stremioOff => 'Kapalı';
+
+  @override
+  String get stremioAdd => 'Eklenti Ekle';
+
+  @override
+  String get stremioUrl => 'Eklenti URL’si';
+
+  @override
+  String get stremioWait => 'Lütfen bekle…';
+
+  @override
+  String get stremioInstall => 'Eklentiyi Kur';
+
+  @override
+  String get stremioInstalledAddons => 'Kurulu Eklentiler';
+
+  @override
+  String get stremioEmpty => 'Henüz eklenti yok. Başlamak için bir tane ekle.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Sürüm $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Yukarı taşı';
+
+  @override
+  String get stremioMoveDown => 'Aşağı taşı';
+
+  @override
+  String get stremioConfigure => 'Eklentiyi ayarla';
+
+  @override
+  String get stremioUpdateUrl => 'URL’yi güncelle';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count özellik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count katalog',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Ayarlanabilir';
+
+  @override
+  String get stremioHomeRows => 'Ana sayfa satırları';
+
+  @override
+  String get stremioHomeRowsHint => 'Meta veriler kalırken satırları gizle';
+
+  @override
+  String get stremioRowShown => 'Ana sayfa satırı gösteriliyor';
+
+  @override
+  String get stremioRowHidden => 'Ana sayfa satırı gizlendi';
+
+  @override
+  String get stremioFootnote =>
+      'Eklentiler katalog, meta veri, bağlantı ve altyazı sağlar. Ayarlanmış URL’ler yalnızca bu cihazda saklanır.';
+
+  @override
+  String get stremioNoBrowsable => 'Göz atılacak bir şey yok';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — göz atmak için bir katalog eklentisi ekle';
+  }
+
+  @override
+  String get srcOthers => 'Diğer';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Bu telefonda zaten indirmelerin var mı? Klasörünü seç, burada görünsünler.';
+
+  @override
+  String get readingFolder => 'Klasör okunuyor…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'İndirmeler bulundu. Bölümler: $episodes · Manga/roman bölümleri: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'Bu klasörde Zangetsu indirmesi bulunamadı';
+
+  @override
+  String get couldNotReadFolder => 'Bu klasör okunamadı. Yeniden seçmeyi dene.';
+
+  @override
+  String get filesStayAfterUninstall =>
+      'Zangetsu\'yu kaldırırsan dosyalar kalır';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Zangetsu\'yu kaldırmak buraya kaydedilen indirmeleri siler.';
+
+  @override
+  String get localTab => 'Yerel';
+
+  @override
+  String get localVideosTitle => 'Bu telefondaki videoları izle';
+
+  @override
+  String get localVideosBody =>
+      'Telefonundaki tüm videoları burada görmek için erişime izin ver. Hiçbir şey yüklenmez.';
+
+  @override
+  String get localVideosBodyFiles =>
+      'Fotoğraflar\'daki videoları görmek için erişime izin verin veya Dosyalar\'da bir klasör seçin. Hiçbir şey yüklenmez.';
+
+  @override
+  String get videosInFiles => 'Dosyalar\'daki videolar';
+
+  @override
+  String get photosNotAllowed => 'Fotoğraflar\'daki videolar gösterilmiyor.';
+
+  @override
+  String get allowAccess => 'Erişime izin ver';
+
+  @override
+  String get allowAll => 'Tümüne izin ver';
+
+  @override
+  String get onlyChosenVideos => 'Yalnızca seçtiğin videolar gösteriliyor.';
+
+  @override
+  String get noVideosOnPhone => 'Bu telefonda video bulunamadı';
+
+  @override
+  String get hideFolder => 'Klasörü gizle';
+
+  @override
+  String get showFolder => 'Klasörü göster';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Gizli klasörleri göster ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count video',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'İndirmeleri şuraya kaydet';
+
+  @override
+  String get videosMangaAndNovels => 'Videolar, manga ve romanlar';
+
+  @override
+  String get mangaAndNovels => 'Manga ve romanlar';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Klasörde zaten Zangetsu indirmeleri varsa kendiliğinden geri gelir.';
+
+  @override
+  String get localVideos => 'Videolar';
+
+  @override
+  String get sortLargest => 'En büyük';
+
+  @override
+  String get localMangaBody =>
+      'Mangalarının olduğu klasörü seç: CBZ veya ZIP dosyaları ya da resim klasörleri. Hiçbir şey yüklenmez.';
+
+  @override
+  String get localNovelsBody =>
+      'EPUB kitaplarının olduğu klasörü seç. Hiçbir şey yüklenmez.';
+
+  @override
+  String get noMangaInFolder => 'Bu klasörde manga bulunamadı';
+
+  @override
+  String get noNovelsInFolder => 'Bu klasörde EPUB kitap bulunamadı';
+
+  @override
+  String get changeFolder => 'Klasörü değiştir';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Telefonundan $count dosya silinecek. Bu geri alınamaz.',
+      one: 'Telefonundan 1 dosya silinecek. Bu geri alınamaz.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Hepsi silinemedi';
+
+  @override
+  String get historySelect => 'Seç';
+
+  @override
+  String get historyFinished => 'Bitti';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Sayfa $page/$total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count başlık kaldırıldı';
+  }
+
+  @override
+  String get historyDeselectAll => 'Tüm seçimi kaldır';
+
+  @override
+  String get downloadPauseAll => 'Tümünü duraklat';
+
+  @override
+  String get downloadResumeAll => 'Tümünü sürdür';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'İnternet yok, devam edecek';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sayfa',
+      one: '1 sayfa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pillVibrate => 'Dokununca titret';
+
+  @override
+  String get pillVibrateSubtitle => 'Çubuğu kullanırken hafif bir titreşim';
+
+  @override
+  String get changeContentMode => 'İçerik modunu değiştir';
 }

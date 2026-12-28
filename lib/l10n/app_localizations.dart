@@ -2559,6 +2559,54 @@ abstract class AppLocalizations {
   /// **'Shader download failed — check network'**
   String get shaderDownloadFailedCheckNetwork;
 
+  /// No description provided for @animeUpscale.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime upscaler'**
+  String get animeUpscale;
+
+  /// No description provided for @animeUpscaleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscales anime to at least 1440p, or to your screen if it is sharper'**
+  String get animeUpscaleDescription;
+
+  /// No description provided for @animeSharpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime line sharpener'**
+  String get animeSharpen;
+
+  /// No description provided for @animeSharpenDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores and sharpens anime line art'**
+  String get animeSharpenDescription;
+
+  /// No description provided for @animeSharpenMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen level'**
+  String get animeSharpenMode;
+
+  /// No description provided for @animeSharpenPerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get animeSharpenPerformance;
+
+  /// No description provided for @animeSharpenBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get animeSharpenBalanced;
+
+  /// No description provided for @animeSharpenQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality'**
+  String get animeSharpenQuality;
+
   /// No description provided for @anime4kEnhancement.
   ///
   /// In en, this message translates to:
@@ -3075,6 +3123,18 @@ abstract class AppLocalizations {
   /// **'Animation style'**
   String get animationStyle;
 
+  /// No description provided for @listRemovalAnimation.
+  ///
+  /// In en, this message translates to:
+  /// **'List removal animation'**
+  String get listRemovalAnimation;
+
+  /// No description provided for @animDisintegrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Disintegrate'**
+  String get animDisintegrate;
+
   /// No description provided for @turnOffMaterialYouToPickAColourYourself.
   ///
   /// In en, this message translates to:
@@ -3086,6 +3146,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloads › Zangetsu'**
   String get downloadsZangetsu;
+
+  /// No description provided for @insideTheApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside the app'**
+  String get insideTheApp;
 
   /// No description provided for @removableDrive.
   ///
@@ -5704,12 +5770,6 @@ abstract class AppLocalizations {
   /// **'WebView'**
   String get webView;
 
-  /// No description provided for @openInBrowser.
-  ///
-  /// In en, this message translates to:
-  /// **'Open in browser'**
-  String get openInBrowser;
-
   /// No description provided for @markAsRead.
   ///
   /// In en, this message translates to:
@@ -6189,6 +6249,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Marked {count} episodes as watched'**
   String markedEpisodesAsWatched(int count);
+
+  /// No description provided for @openInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get openInBrowser;
 
   /// No description provided for @openInBrowserSubtitle.
   ///
@@ -11008,6 +11074,36 @@ abstract class AppLocalizations {
   /// **'Poster labels'**
   String get settingsPosterLabels;
 
+  /// No description provided for @settingsPosterBadgeStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge style'**
+  String get settingsPosterBadgeStyle;
+
+  /// No description provided for @settingsPosterBadgeTinted.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster-tinted'**
+  String get settingsPosterBadgeTinted;
+
+  /// No description provided for @settingsPosterBadgeClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get settingsPosterBadgeClassic;
+
+  /// No description provided for @settingsPosterBadgeTintedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Match Continue Watching: tint badge areas and pills from each poster'**
+  String get settingsPosterBadgeTintedDescription;
+
+  /// No description provided for @settingsPosterBadgeClassicDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral dark pills'**
+  String get settingsPosterBadgeClassicDescription;
+
   /// No description provided for @settingsPosterAudioLabel.
   ///
   /// In en, this message translates to:
@@ -11167,13 +11263,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioConcurrencySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Limit how many Nuvio plugins run simultaneously'**
+  /// **'More is faster, but heavier on the device'**
   String get nuvioConcurrencySubtitle;
 
   /// No description provided for @nuvioConcurrencyToggle.
   ///
   /// In en, this message translates to:
-  /// **'Max Concurrent Plugins'**
+  /// **'Plugins at once'**
   String get nuvioConcurrencyToggle;
 
   /// No description provided for @nuvioConfirmRemoveRepo.
@@ -11203,25 +11299,25 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioGlobalToggle.
   ///
   /// In en, this message translates to:
-  /// **'Enable Nuvio Plugins'**
+  /// **'Use Nuvio plugins'**
   String get nuvioGlobalToggle;
 
   /// No description provided for @nuvioGlobalToggleSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Allow enabled JS scrapers during stream lookup'**
+  /// **'Find streams with the plugins you turned on'**
   String get nuvioGlobalToggleSubtitle;
 
   /// No description provided for @nuvioGroupByRepoSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Group plugins by repository in Stremio Mode'**
+  /// **'One group per repo in Stremio Mode'**
   String get nuvioGroupByRepoSubtitle;
 
   /// No description provided for @nuvioGroupByRepoToggle.
   ///
   /// In en, this message translates to:
-  /// **'Group Plugins by Repository'**
+  /// **'Group by repo'**
   String get nuvioGroupByRepoToggle;
 
   /// No description provided for @nuvioHeadersLabel.
@@ -11287,7 +11383,7 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioRepoEnabledCount.
   ///
   /// In en, this message translates to:
-  /// **'{enabled}/{total} enabled'**
+  /// **'{enabled} of {total} on'**
   String nuvioRepoEnabledCount(int enabled, int total);
 
   /// No description provided for @nuvioRepoRefreshFailed.
@@ -11326,10 +11422,16 @@ abstract class AppLocalizations {
   /// **'Script URL (.js)'**
   String get nuvioScriptUrlLabel;
 
+  /// No description provided for @nuvioSearchPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Search plugins'**
+  String get nuvioSearchPlugins;
+
   /// No description provided for @nuvioSelectScraper.
   ///
   /// In en, this message translates to:
-  /// **'Select scraper'**
+  /// **'Plugin'**
   String get nuvioSelectScraper;
 
   /// No description provided for @nuvioSettingsLabel.
@@ -11377,13 +11479,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioStremioModeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Include enabled Nuvio plugins when fetching Stremio Mode links'**
+  /// **'Show their links next to your addons'**
   String get nuvioStremioModeSubtitle;
 
   /// No description provided for @nuvioStremioModeToggle.
   ///
   /// In en, this message translates to:
-  /// **'Enable in Stremio Mode'**
+  /// **'Use in Stremio Mode'**
   String get nuvioStremioModeToggle;
 
   /// No description provided for @nuvioTestPlugin.
@@ -11527,13 +11629,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioTesterTitle.
   ///
   /// In en, this message translates to:
-  /// **'Plugin tester'**
+  /// **'Test plugins'**
   String get nuvioTesterTitle;
 
   /// No description provided for @nuvioTesterLimit.
   ///
   /// In en, this message translates to:
-  /// **'15-second limit'**
+  /// **'Checks if a plugin finds links. Stops after 15 seconds.'**
   String get nuvioTesterLimit;
 
   /// No description provided for @nuvioTesterHeaders.
@@ -11578,6 +11680,48 @@ abstract class AppLocalizations {
   /// **'Glass blur'**
   String get playerGlassBlur;
 
+  /// No description provided for @playerRespectNotch.
+  ///
+  /// In en, this message translates to:
+  /// **'Respect display cutout'**
+  String get playerRespectNotch;
+
+  /// No description provided for @playerRespectNotchHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep player controls clear of the camera notch in landscape'**
+  String get playerRespectNotchHelp;
+
+  /// No description provided for @playerSheetSide.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu position'**
+  String get playerSheetSide;
+
+  /// No description provided for @playerSheetSideHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Where player menus open in landscape. Portrait always uses the bottom.'**
+  String get playerSheetSideHelp;
+
+  /// No description provided for @sheetSideBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom'**
+  String get sheetSideBottom;
+
+  /// No description provided for @sheetSideLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get sheetSideLeft;
+
+  /// No description provided for @sheetSideRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get sheetSideRight;
+
   /// No description provided for @playerGlassBlurHelp.
   ///
   /// In en, this message translates to:
@@ -11601,6 +11745,1308 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'E{episode}'**
   String playerGlassEpisode(String episode);
+
+  /// No description provided for @downloadLiveUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Live download updates'**
+  String get downloadLiveUpdates;
+
+  /// No description provided for @downloadLiveUpdatesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show active download progress on supported Android system surfaces.'**
+  String get downloadLiveUpdatesSubtitle;
+
+  /// No description provided for @downloadLiveUpdatesSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'System Live Update settings'**
+  String get downloadLiveUpdatesSettings;
+
+  /// No description provided for @playerTorrentFindingPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding peers…'**
+  String get playerTorrentFindingPeers;
+
+  /// No description provided for @playerTorrentBuffering.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffering {percent}%'**
+  String playerTorrentBuffering(String percent);
+
+  /// No description provided for @playerTorrentStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get playerTorrentStarting;
+
+  /// No description provided for @playerTorrentWifiOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Torrents are set to Wi-Fi only. Turn on mobile data for torrents in Settings › Torrents.'**
+  String get playerTorrentWifiOnly;
+
+  /// No description provided for @playerTorrentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stream this torrent — no peers or it timed out. Try another source.'**
+  String get playerTorrentFailed;
+
+  /// No description provided for @torboxInstant.
+  ///
+  /// In en, this message translates to:
+  /// **'TorBox Instant'**
+  String get torboxInstant;
+
+  /// No description provided for @torboxInstantBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'INSTANT'**
+  String get torboxInstantBadge;
+
+  /// No description provided for @torboxConnectedInstant.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · Instant'**
+  String get torboxConnectedInstant;
+
+  /// No description provided for @torboxAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get torboxAccount;
+
+  /// No description provided for @torboxSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with TorBox'**
+  String get torboxSignIn;
+
+  /// No description provided for @torboxEnterKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter API key'**
+  String get torboxEnterKey;
+
+  /// No description provided for @torboxTestConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get torboxTestConnection;
+
+  /// No description provided for @torboxInstantPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant playback'**
+  String get torboxInstantPlayback;
+
+  /// No description provided for @torboxEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable TorBox Instant'**
+  String get torboxEnable;
+
+  /// No description provided for @torboxExcludeP2p.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude uncached P2P streams'**
+  String get torboxExcludeP2p;
+
+  /// No description provided for @torboxExcludeP2pDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide torrents unless TorBox confirms they are cached. Direct links remain available.'**
+  String get torboxExcludeP2pDescription;
+
+  /// No description provided for @torboxPrepareLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-prepare top links'**
+  String get torboxPrepareLinks;
+
+  /// No description provided for @torboxPlanFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get torboxPlanFree;
+
+  /// No description provided for @torboxInvalidKey.
+  ///
+  /// In en, this message translates to:
+  /// **'TorBox rejected the API key. Check it or reconnect.'**
+  String get torboxInvalidKey;
+
+  /// No description provided for @torboxConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach TorBox. Try again.'**
+  String get torboxConnectionFailed;
+
+  /// No description provided for @torboxDeviceInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link on this or another device and enter the code shown below.'**
+  String get torboxDeviceInstructions;
+
+  /// No description provided for @torboxCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get torboxCopyLink;
+
+  /// No description provided for @torboxLinkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get torboxLinkCopied;
+
+  /// No description provided for @torboxDeviceWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for TorBox approval…'**
+  String get torboxDeviceWaiting;
+
+  /// No description provided for @torboxDeviceExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The code expired. Start sign-in again.'**
+  String get torboxDeviceExpired;
+
+  /// No description provided for @torboxChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking TorBox cache…'**
+  String get torboxChecking;
+
+  /// No description provided for @torboxCached.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHED'**
+  String get torboxCached;
+
+  /// No description provided for @torboxUncached.
+  ///
+  /// In en, this message translates to:
+  /// **'UNCACHED'**
+  String get torboxUncached;
+
+  /// No description provided for @torboxUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'UNKNOWN'**
+  String get torboxUnknown;
+
+  /// No description provided for @torboxLinkNotCached.
+  ///
+  /// In en, this message translates to:
+  /// **'This stream is no longer cached on TorBox.'**
+  String get torboxLinkNotCached;
+
+  /// No description provided for @torboxStreamFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream filters'**
+  String get torboxStreamFilters;
+
+  /// No description provided for @torboxMinQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum quality'**
+  String get torboxMinQuality;
+
+  /// No description provided for @torboxMaxResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum results per addon'**
+  String get torboxMaxResults;
+
+  /// No description provided for @torboxUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get torboxUnlimited;
+
+  /// No description provided for @torboxLargestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest first'**
+  String get torboxLargestFirst;
+
+  /// No description provided for @torboxSmallestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Smallest first'**
+  String get torboxSmallestFirst;
+
+  /// No description provided for @torboxCodec.
+  ///
+  /// In en, this message translates to:
+  /// **'Video codec'**
+  String get torboxCodec;
+
+  /// No description provided for @torboxFilterExclude.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude'**
+  String get torboxFilterExclude;
+
+  /// No description provided for @torboxFilterPrefer.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer'**
+  String get torboxFilterPrefer;
+
+  /// No description provided for @torboxFilterOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only'**
+  String get torboxFilterOnly;
+
+  /// No description provided for @torboxFormatting.
+  ///
+  /// In en, this message translates to:
+  /// **'Formatting'**
+  String get torboxFormatting;
+
+  /// No description provided for @torboxNameTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Name template'**
+  String get torboxNameTemplate;
+
+  /// No description provided for @torboxDescriptionTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Description template'**
+  String get torboxDescriptionTemplate;
+
+  /// No description provided for @torboxResetFormatting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset formatting'**
+  String get torboxResetFormatting;
+
+  /// No description provided for @torboxFormattingReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Formatting reset'**
+  String get torboxFormattingReset;
+
+  /// No description provided for @torboxLivePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Live preview'**
+  String get torboxLivePreview;
+
+  /// No description provided for @torboxCompactPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get torboxCompactPreset;
+
+  /// No description provided for @torboxDetailedPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get torboxDetailedPreset;
+
+  /// No description provided for @torboxDefaultPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the original addon text'**
+  String get torboxDefaultPreview;
+
+  /// No description provided for @serverFailToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Toast when server fails'**
+  String get serverFailToast;
+
+  /// No description provided for @serverFailToastDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a short message when a server fails and the player switches to another one'**
+  String get serverFailToastDescription;
+
+  /// No description provided for @serverNotStartedTrying.
+  ///
+  /// In en, this message translates to:
+  /// **'That one didn\'t start. Trying {name}'**
+  String serverNotStartedTrying(String name);
+
+  /// No description provided for @serverNoReplyTrying.
+  ///
+  /// In en, this message translates to:
+  /// **'That server didn\'t respond. Trying {name}'**
+  String serverNoReplyTrying(String name);
+
+  /// No description provided for @serverFailedTryingAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'That source failed. Trying another one'**
+  String get serverFailedTryingAnother;
+
+  /// No description provided for @anotherServer.
+  ///
+  /// In en, this message translates to:
+  /// **'another server'**
+  String get anotherServer;
+
+  /// No description provided for @playerCardFinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding sources…'**
+  String get playerCardFinding;
+
+  /// No description provided for @playerCardStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting stream…'**
+  String get playerCardStarting;
+
+  /// No description provided for @playerCardResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming from {time}'**
+  String playerCardResuming(String time);
+
+  /// No description provided for @playerCardEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode {number}'**
+  String playerCardEpisode(String number);
+
+  /// No description provided for @srcUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get srcUpdates;
+
+  /// No description provided for @srcUpdateAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Update all'**
+  String get srcUpdateAll;
+
+  /// No description provided for @srcUpdateAllCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Update all {count}'**
+  String srcUpdateAllCount(int count);
+
+  /// No description provided for @srcOneSource.
+  ///
+  /// In en, this message translates to:
+  /// **'1 source'**
+  String get srcOneSource;
+
+  /// No description provided for @srcSourcesUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} source updated} other{{count} sources updated}}'**
+  String srcSourcesUpdated(int count);
+
+  /// No description provided for @srcSourcesNotUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} could not be updated'**
+  String srcSourcesNotUpdated(int count);
+
+  /// No description provided for @srcNoSourcesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No sources yet'**
+  String get srcNoSourcesYet;
+
+  /// No description provided for @srcNoAddonsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No addons yet'**
+  String get srcNoAddonsYet;
+
+  /// No description provided for @srcAddonCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} addon} other{{count} addons}}'**
+  String srcAddonCount(int count);
+
+  /// No description provided for @srcLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} left'**
+  String srcLeft(int count);
+
+  /// No description provided for @srcWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get srcWaiting;
+
+  /// No description provided for @srcProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{at} of {total}'**
+  String srcProgress(int at, int total);
+
+  /// No description provided for @srcGroupReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga & Novels'**
+  String get srcGroupReading;
+
+  /// No description provided for @srcGroupUniversal.
+  ///
+  /// In en, this message translates to:
+  /// **'Universal'**
+  String get srcGroupUniversal;
+
+  /// No description provided for @srcUpdateFailedName.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update {name}: {error}'**
+  String srcUpdateFailedName(String name, String error);
+
+  /// No description provided for @srcUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is up to date'**
+  String get srcUpToDate;
+
+  /// No description provided for @srcSearchExtensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Search extensions'**
+  String get srcSearchExtensions;
+
+  /// No description provided for @srcMultiLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-language'**
+  String get srcMultiLanguage;
+
+  /// No description provided for @srcOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get srcOther;
+
+  /// No description provided for @srcObsolete.
+  ///
+  /// In en, this message translates to:
+  /// **'Obsolete'**
+  String get srcObsolete;
+
+  /// No description provided for @srcDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Down'**
+  String get srcDown;
+
+  /// No description provided for @srcTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get srcTurnOn;
+
+  /// No description provided for @srcUninstallTogether.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall (removes {count} sources)'**
+  String srcUninstallTogether(int count);
+
+  /// No description provided for @srcNoInstalledMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No installed sources match \"{query}\".'**
+  String srcNoInstalledMatch(String query);
+
+  /// No description provided for @srcInstalledOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{installed} of {total} installed'**
+  String srcInstalledOf(int installed, int total);
+
+  /// No description provided for @srcNoTypeInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'No {type} sources installed.'**
+  String srcNoTypeInstalled(String type);
+
+  /// No description provided for @srcNoTypeRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No {type} repos added.'**
+  String srcNoTypeRepos(String type);
+
+  /// No description provided for @srcOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get srcOnDevice;
+
+  /// No description provided for @srcLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile uses the main profile\'s sources.'**
+  String get srcLocked;
+
+  /// No description provided for @srcLockedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off \"Use primary sources\" in Edit profile to keep your own.'**
+  String get srcLockedHint;
+
+  /// No description provided for @srcHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get srcHide;
+
+  /// No description provided for @srcLatinSpanish.
+  ///
+  /// In en, this message translates to:
+  /// **'Latin Spanish'**
+  String get srcLatinSpanish;
+
+  /// No description provided for @srcMovies.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies'**
+  String get srcMovies;
+
+  /// No description provided for @srcSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Series'**
+  String get srcSeries;
+
+  /// No description provided for @srcAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime'**
+  String get srcAnime;
+
+  /// No description provided for @srcCartoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Cartoon'**
+  String get srcCartoon;
+
+  /// No description provided for @srcAsianDrama.
+  ///
+  /// In en, this message translates to:
+  /// **'Asian drama'**
+  String get srcAsianDrama;
+
+  /// No description provided for @srcLiveTv.
+  ///
+  /// In en, this message translates to:
+  /// **'Live TV'**
+  String get srcLiveTv;
+
+  /// No description provided for @srcDocumentary.
+  ///
+  /// In en, this message translates to:
+  /// **'Documentary'**
+  String get srcDocumentary;
+
+  /// No description provided for @srcAddMangayomiRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Mangayomi repo'**
+  String get srcAddMangayomiRepo;
+
+  /// No description provided for @srcNoMangayomiRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No Mangayomi repos added yet.\nTap \"{button}\" to add one.'**
+  String srcNoMangayomiRepos(String button);
+
+  /// No description provided for @srcNoNovelRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No novel repos added yet.\nTap \"{button}\" to add one.'**
+  String srcNoNovelRepos(String button);
+
+  /// No description provided for @srcSourcesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} source added} other{{count} sources added}}'**
+  String srcSourcesAdded(int count);
+
+  /// No description provided for @srcUseHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a link that starts with https://'**
+  String get srcUseHttps;
+
+  /// No description provided for @srcLinkEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'The link should end in {file}'**
+  String srcLinkEnd(String file);
+
+  /// No description provided for @srcLinkEndEither.
+  ///
+  /// In en, this message translates to:
+  /// **'The link should end in {file} or {other}'**
+  String srcLinkEndEither(String file, String other);
+
+  /// No description provided for @srcHaveRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have this repo.'**
+  String get srcHaveRepo;
+
+  /// No description provided for @srcAddRepoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not add this repo: {error}'**
+  String srcAddRepoFailed(String error);
+
+  /// No description provided for @srcAddTypeRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {type} repo'**
+  String srcAddTypeRepo(String type);
+
+  /// No description provided for @srcRepoLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Repo link'**
+  String get srcRepoLink;
+
+  /// No description provided for @srcPasteLinkEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the link that ends in {file}'**
+  String srcPasteLinkEnd(String file);
+
+  /// No description provided for @srcSettingsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load source settings'**
+  String get srcSettingsLoadFailed;
+
+  /// No description provided for @srcSettingsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load settings:\n{error}'**
+  String srcSettingsError(String error);
+
+  /// No description provided for @srcDeepTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep test (opens a title from each source)'**
+  String get srcDeepTest;
+
+  /// No description provided for @srcTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Testing {count} source…} other{Testing {count} sources…}}'**
+  String srcTesting(int count);
+
+  /// No description provided for @srcDeepTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Deep testing {count} source…} other{Deep testing {count} sources…}}'**
+  String srcDeepTesting(int count);
+
+  /// No description provided for @srcHealthSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{working} of {done} returned results.'**
+  String srcHealthSummary(int working, int done);
+
+  /// No description provided for @srcHealthUnplayable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} opened nothing playable.'**
+  String srcHealthUnplayable(int count);
+
+  /// No description provided for @srcHealthNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber answered but may give you nothing; only red is treated as dead.'**
+  String get srcHealthNote;
+
+  /// No description provided for @srcToPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to play'**
+  String srcToPlay(int count);
+
+  /// No description provided for @srcOpensNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'opens, but lists nothing to play'**
+  String get srcOpensNothing;
+
+  /// No description provided for @srcCantOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'can\'t open titles'**
+  String get srcCantOpen;
+
+  /// No description provided for @srcRemovedFromSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} removed from search'**
+  String srcRemovedFromSearch(String name);
+
+  /// No description provided for @srcNoVideoTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'No video · {count} titles'**
+  String srcNoVideoTitles(int count);
+
+  /// No description provided for @srcResults.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
+  String srcResults(int count);
+
+  /// No description provided for @stremioRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon request failed'**
+  String get stremioRequestFailed;
+
+  /// No description provided for @stremioInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon installed'**
+  String get stremioInstalled;
+
+  /// No description provided for @stremioUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon updated'**
+  String get stremioUpdated;
+
+  /// No description provided for @stremioRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon removed'**
+  String get stremioRemoved;
+
+  /// No description provided for @stremioEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon enabled'**
+  String get stremioEnabled;
+
+  /// No description provided for @stremioDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon disabled'**
+  String get stremioDisabled;
+
+  /// No description provided for @stremioMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon moved'**
+  String get stremioMoved;
+
+  /// No description provided for @stremioUpdateName.
+  ///
+  /// In en, this message translates to:
+  /// **'Update {name}'**
+  String stremioUpdateName(String name);
+
+  /// No description provided for @stremioConfiguredUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured addon URL'**
+  String get stremioConfiguredUrl;
+
+  /// No description provided for @stremioPasteUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the URL from the addon settings page'**
+  String get stremioPasteUrl;
+
+  /// No description provided for @stremioRemoveQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove addon?'**
+  String get stremioRemoveQuestion;
+
+  /// No description provided for @stremioNoSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'This addon has no settings page'**
+  String get stremioNoSettings;
+
+  /// No description provided for @stremioSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the settings page'**
+  String get stremioSettingsFailed;
+
+  /// No description provided for @stremioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stremio Addons'**
+  String get stremioTitle;
+
+  /// No description provided for @stremioCatalogues.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalogues'**
+  String get stremioCatalogues;
+
+  /// No description provided for @stremioStreams.
+  ///
+  /// In en, this message translates to:
+  /// **'Streams'**
+  String get stremioStreams;
+
+  /// No description provided for @stremioSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon sync pending'**
+  String get stremioSyncPending;
+
+  /// No description provided for @stremioRetrySync.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry sync'**
+  String get stremioRetrySync;
+
+  /// No description provided for @stremioAddons.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get stremioAddons;
+
+  /// No description provided for @stremioActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get stremioActive;
+
+  /// No description provided for @stremioOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get stremioOff;
+
+  /// No description provided for @stremioAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Addon'**
+  String get stremioAdd;
+
+  /// No description provided for @stremioUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon URL'**
+  String get stremioUrl;
+
+  /// No description provided for @stremioWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait…'**
+  String get stremioWait;
+
+  /// No description provided for @stremioInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Addon'**
+  String get stremioInstall;
+
+  /// No description provided for @stremioInstalledAddons.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed Addons'**
+  String get stremioInstalledAddons;
+
+  /// No description provided for @stremioEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No addons yet. Add an addon to get started.'**
+  String get stremioEmpty;
+
+  /// No description provided for @stremioVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String stremioVersion(String version);
+
+  /// No description provided for @stremioMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get stremioMoveUp;
+
+  /// No description provided for @stremioMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get stremioMoveDown;
+
+  /// No description provided for @stremioConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure addon'**
+  String get stremioConfigure;
+
+  /// No description provided for @stremioUpdateUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Update URL'**
+  String get stremioUpdateUrl;
+
+  /// No description provided for @stremioResourceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} resource} other{{count} resources}}'**
+  String stremioResourceCount(int count);
+
+  /// No description provided for @stremioCatalogueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} catalogue} other{{count} catalogues}}'**
+  String stremioCatalogueCount(int count);
+
+  /// No description provided for @stremioConfigurable.
+  ///
+  /// In en, this message translates to:
+  /// **'Configurable'**
+  String get stremioConfigurable;
+
+  /// No description provided for @stremioHomeRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Home rows'**
+  String get stremioHomeRows;
+
+  /// No description provided for @stremioHomeRowsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide rows while keeping metadata available'**
+  String get stremioHomeRowsHint;
+
+  /// No description provided for @stremioRowShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Home row shown'**
+  String get stremioRowShown;
+
+  /// No description provided for @stremioRowHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Home row hidden'**
+  String get stremioRowHidden;
+
+  /// No description provided for @stremioFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons supply catalogues, metadata, links and subtitles. Configured URLs are stored only on this device.'**
+  String get stremioFootnote;
+
+  /// No description provided for @stremioNoBrowsable.
+  ///
+  /// In en, this message translates to:
+  /// **'No browsable resources'**
+  String get stremioNoBrowsable;
+
+  /// No description provided for @stremioNeedsCatalogue.
+  ///
+  /// In en, this message translates to:
+  /// **'{serves} — add a catalogue addon to browse'**
+  String stremioNeedsCatalogue(String serves);
+
+  /// No description provided for @srcOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get srcOthers;
+
+  /// No description provided for @haveDownloadsOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have downloads on this phone? Choose their folder and they will show up here.'**
+  String get haveDownloadsOnPhone;
+
+  /// No description provided for @readingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading folder…'**
+  String get readingFolder;
+
+  /// No description provided for @downloadsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads found. Episodes: {episodes} · Chapters: {chapters}'**
+  String downloadsFound(int episodes, int chapters);
+
+  /// No description provided for @noDownloadsInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No Zangetsu downloads found in this folder'**
+  String get noDownloadsInFolder;
+
+  /// No description provided for @couldNotReadFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read this folder. Try choosing it again.'**
+  String get couldNotReadFolder;
+
+  /// No description provided for @filesStayAfterUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Files stay if you uninstall Zangetsu'**
+  String get filesStayAfterUninstall;
+
+  /// No description provided for @uninstallDeletesDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstalling Zangetsu deletes downloads saved here.'**
+  String get uninstallDeletesDownloads;
+
+  /// No description provided for @localTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get localTab;
+
+  /// No description provided for @localVideosTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch videos on this phone'**
+  String get localVideosTitle;
+
+  /// No description provided for @localVideosBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to see every video on your phone here. Nothing is uploaded.'**
+  String get localVideosBody;
+
+  /// No description provided for @localVideosBodyFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to see the videos in Photos, or choose a folder in Files. Nothing is uploaded.'**
+  String get localVideosBodyFiles;
+
+  /// No description provided for @videosInFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos in Files'**
+  String get videosInFiles;
+
+  /// No description provided for @photosNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos in Photos aren\'t shown.'**
+  String get photosNotAllowed;
+
+  /// No description provided for @allowAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access'**
+  String get allowAccess;
+
+  /// No description provided for @allowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all'**
+  String get allowAll;
+
+  /// No description provided for @onlyChosenVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the videos you chose are shown.'**
+  String get onlyChosenVideos;
+
+  /// No description provided for @noVideosOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos found on this phone'**
+  String get noVideosOnPhone;
+
+  /// No description provided for @hideFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide folder'**
+  String get hideFolder;
+
+  /// No description provided for @showFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Show folder'**
+  String get showFolder;
+
+  /// No description provided for @showHiddenFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden folders ({count})'**
+  String showHiddenFolders(int count);
+
+  /// No description provided for @videoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 video} other{{count} videos}}'**
+  String videoCount(int count);
+
+  /// No description provided for @saveDownloadsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Save downloads to'**
+  String get saveDownloadsTo;
+
+  /// No description provided for @videosMangaAndNovels.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos, manga and novels'**
+  String get videosMangaAndNovels;
+
+  /// No description provided for @mangaAndNovels.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga and novels'**
+  String get mangaAndNovels;
+
+  /// No description provided for @oldDownloadsComeBack.
+  ///
+  /// In en, this message translates to:
+  /// **'If the folder already has Zangetsu downloads, they come back by themselves.'**
+  String get oldDownloadsComeBack;
+
+  /// No description provided for @localVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get localVideos;
+
+  /// No description provided for @sortLargest.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest'**
+  String get sortLargest;
+
+  /// No description provided for @localMangaBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the folder with your manga: CBZ or ZIP files, or folders of pictures. Nothing is uploaded.'**
+  String get localMangaBody;
+
+  /// No description provided for @localNovelsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the folder with your EPUB books. Nothing is uploaded.'**
+  String get localNovelsBody;
+
+  /// No description provided for @noMangaInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No manga found in this folder'**
+  String get noMangaInFolder;
+
+  /// No description provided for @noNovelsInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No EPUB books found in this folder'**
+  String get noNovelsInFolder;
+
+  /// No description provided for @changeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Change folder'**
+  String get changeFolder;
+
+  /// No description provided for @deleteFilesConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This deletes 1 file from your phone. It can\'t be undone.} other{This deletes {count} files from your phone. It can\'t be undone.}}'**
+  String deleteFilesConfirm(int count);
+
+  /// No description provided for @couldNotDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete everything'**
+  String get couldNotDelete;
+
+  /// No description provided for @historySelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get historySelect;
+
+  /// No description provided for @historyFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get historyFinished;
+
+  /// No description provided for @historyPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String historyPageOf(int page, int total);
+
+  /// No description provided for @historyRemovedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} titles'**
+  String historyRemovedCount(int count);
+
+  /// No description provided for @historyDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get historyDeselectAll;
+
+  /// No description provided for @downloadPauseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause all'**
+  String get downloadPauseAll;
+
+  /// No description provided for @downloadResumeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume all'**
+  String get downloadResumeAll;
+
+  /// No description provided for @downloadSizeOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String downloadSizeOf(String done, String total);
+
+  /// No description provided for @downloadNoInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet, will continue'**
+  String get downloadNoInternet;
+
+  /// No description provided for @downloadPageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 page} other{{count} pages}}'**
+  String downloadPageCount(int count);
+
+  /// No description provided for @pillVibrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate on touch'**
+  String get pillVibrate;
+
+  /// No description provided for @pillVibrateSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A light tap when you use the bar'**
+  String get pillVibrateSubtitle;
+
+  /// No description provided for @changeContentMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Change content mode'**
+  String get changeContentMode;
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Oynatıcı değiştiriliyor…</string>
+    <string name="phone_player_styled_on">Biçimli altyazılar açık</string>
+    <string name="phone_player_styled_off">Biçimli altyazılar kapalı</string>
+    <string name="phone_player_libass_on">libass: Açık</string>
+    <string name="phone_player_libass_off">libass: Kapalı</string>
+    <string name="phone_player_finding_peers">Eşler aranıyor…</string>
+    <string name="phone_player_torrent_failed">Bu torrent oynatılamadı</string>
+    <string name="phone_player_subtitle_delay">Altyazı gecikmesi</string>
+    <string name="phone_player_sources_failed">Kaynaklar yüklenemedi</string>
+    <string name="phone_player_link_copied">Bağlantı kopyalandı</string>
+    <string name="phone_player_loading">Yükleniyor…</string>
+    <string name="phone_player_server_n">Sunucu %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv bu cihazda kullanılamıyor, Android oynatıcı kullanılıyor</string>
+    <string name="phone_player_source_failed_next">Bu kaynak başarısız oldu. Deneniyor: %1$s</string>
+    <string name="phone_player_source_blocked_next">Bu kaynak engellendi veya süresi doldu. Deneniyor: %1$s</string>
+    <string name="phone_player_another_server">başka bir sunucu</string>
+    <string name="phone_player_all_sources_failed">Tüm kaynaklar başarısız oldu</string>
+    <string name="phone_player_card_season">Sezon %1$d</string>
+    <string name="phone_player_card_episode">Bölüm %1$s</string>
+    <string name="phone_player_card_resuming">%1$s konumundan devam ediliyor</string>
+</resources>

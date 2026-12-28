@@ -1,5 +1,6 @@
 import 'core/notify/notify_sync.dart';
 import 'core/notify/episode_alert_log.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File, Platform;
@@ -8,6 +9,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show MissingPluginException, SystemChrome, SystemUiMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -26,6 +29,9 @@ import 'core/ui/performance_prefs.dart';
 import 'core/ui/splash_style.dart';
 import 'core/hive/safe_box.dart';
 import 'core/discord/discord_rpc.dart';
+import 'core/download/download_manager.dart';
+import 'core/download/download_service.dart';
+import 'features/downloads/downloads_screen.dart';
 import 'core/environment.dart';
 import 'core/supabase/auth_route.dart';
 import 'features/auth/auth_connection_screen.dart';
@@ -346,6 +352,11 @@ Future<void> main() async {
       }
       // Dependency init happens inside the boot gate so the splash shows
       // immediately instead of a blank screen.
+      // The players leave the app drawing behind the navigation bar. Start that
+      // way too: switching later resizes the window and stretches a frame or two.
+      if (Platform.isAndroid) {
+        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+      }
       runApp(WatchApp(bootOffline: bootOffline));
     },
     (error, stack) {
@@ -655,9 +666,36 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  StreamSubscription<Map<String, dynamic>?>? _downloadNavigation;
+
+  Future<void> _openDownloadsFromNotification() async {
+    if (!mounted || !Platform.isAndroid) return;
+    final nav = rootNavigatorKey.currentState;
+    if (nav == null) return;
+    try {
+      if (await DownloadService.consumeOpenDownloads() &&
+          mounted &&
+          nav.mounted) {
+        await nav.push(
+          MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+        );
+      }
+    } on MissingPluginException {
+      // The native notification bridge is optional on unsupported hosts.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      _downloadNavigation = DownloadService.instance
+          .on('openDownloads')
+          .listen((_) => unawaited(_openDownloadsFromNotification()));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_openDownloadsFromNotification()),
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     ThemeController.revision.addListener(_onThemeChanged);
     // The UI font is baked into every AppText getter and into ThemeData, so a
@@ -676,6 +714,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    unawaited(_downloadNavigation?.cancel());
     ThemeController.revision.removeListener(_onThemeChanged);
     AppFontPrefs.revision.removeListener(_onThemeChanged);
     PerformancePrefs.revision.removeListener(_onThemeChanged);
@@ -696,6 +735,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     final discord = sl.isRegistered<DiscordRpc>() ? sl<DiscordRpc>() : null;
     if (state == AppLifecycleState.resumed) {
       discord?.onForeground();
+      unawaited(_openDownloadsFromNotification());
       // A blink of no network makes the startup session check fail, which
       // raises the "Reconnect to sync" banner — and nothing re-tested it,
       // because restore() only runs at launch. No-op unless that banner is up.
@@ -711,6 +751,9 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         _syncOnResume();
         unawaited(_checkSubscriptions());
         unawaited(NetworkStatus.refresh());
+        if (!isAppleTv && sl.isRegistered<DownloadManager>()) {
+          unawaited(sl<DownloadManager>().reconcileBackgroundResults());
+        }
       });
       // The wallpaper may have changed while we were away. No-op unless
       // Material You is on, and only rebuilds if the colours actually moved.
@@ -927,6 +970,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         await sl<WatchHistory>().pullFromCloud();
         await sl<ReadHistory>().pullFromCloud();
         await sl<CategoryStore>().pullFromCloud();
+        await sl<SeriesGroupStore>().pullFromCloud();
         unawaited(
           Future.wait([
             sl<MyListStore>().retryPending(),
@@ -961,6 +1005,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       await sl<MyListStore>().clearLocal();
       await sl<WatchHistory>().clearLocal();
       await sl<ReadHistory>().clearLocal();
+      await sl<SeriesGroupStore>().forgetUser();
     }
   }
 
@@ -1190,7 +1235,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         BlocProvider<AuthCubit>.value(value: sl<AuthCubit>()),
       ],
       child: BlocListener<AuthCubit, AuthState>(
-        listenWhen: (p, c) => p.status != c.status,
+        listenWhen: (p, c) => isLoginOrLogout(p.status, c.status),
         listener: _onAuthChange,
         child: app,
       ),

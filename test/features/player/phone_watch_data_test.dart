@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/models/episode.dart';
+import 'package:watch_app/core/models/episode_title.dart';
 import 'package:watch_app/features/player/phone_playback_launch.dart';
+import 'package:watch_app/features/player/tv_native_player.dart';
 
 void main() {
   test(
@@ -43,5 +45,26 @@ void main() {
   );
   test('empty episode lists need no special native data', () {
     expect(phoneWatchPageData(episodes: const [])['episodes'], isEmpty);
+  });
+  test('the loading card gets the real name, never a generic one', () {
+    Episode ep(String title, double? n) =>
+        Episode(id: 'e', title: title, number: n, url: '/e');
+    expect(episodeCardName(ep('Episode 7', 7)), isNull);
+    expect(episodeCardName(ep('Episode 12.5', 12.5)), isNull);
+    expect(episodeCardName(ep('Episode 7 - The River', 7)), 'The River');
+    expect(episodeCardName(ep('Pilot', null)), 'Pilot');
+    final row =
+        (phoneWatchPageData(episodes: [ep('Recap', 12.5)])['episodes'] as List)
+            .single;
+    expect(row['cardNumber'], 12.5);
+    expect(row['cardName'], 'Recap');
+    final tv = tvEpisodeCardData([ep('Recap', 12.5)], isMovie: false);
+    expect(tv['isMovie'], false);
+    expect((tv['episodes'] as List).single, {
+      'index': 0,
+      'cardNumber': 12.5,
+      'cardName': 'Recap',
+      'season': null,
+    });
   });
 }

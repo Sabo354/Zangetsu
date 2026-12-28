@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.3.8+23804
+version: 2.3.9+23903
 
 environment:
   sdk: ^3.11.5
@@ -40,7 +40,7 @@ dependencies:
   zangetsu_source_bridge:
     git:
       url: https://github.com/Spyou/Zangetsu-Source-Bridge.git
-      ref: 9e72a71c68f0d0bfb806477d0dd764519f4cae68
+      ref: 497fef226ae49f3a7334b57c92d121873c4ceb9b
   flutter_localizations:
     sdk: flutter
   intl: any
@@ -58,6 +58,7 @@ dependencies:
 
   # Network
   dio: ^5.8.0+1
+  socks_socket: ^2.1.0
 
   # Local storage
   hive: ^2.2.3
@@ -98,7 +99,7 @@ dependencies:
   spyou_mpv:
     git:
       url: https://github.com/Spyou/Spyou-MPV.git
-      ref: 71d24b9efc2108e126ef9c3060005209020b5df9
+      ref: bf508c8d1408026993dcf06d2e5cf67441e419ba
 
   file_picker: ^12.1.2
 
@@ -115,6 +116,8 @@ dependencies:
   # transitively (flutter_widget_from_html), now a direct dependency since we
   # use it ourselves.
   html: ^0.15.6
+  # Reads the user's own EPUBs, and checks the ones we write in tests.
+  xml: ^6.5.0
   # Dominant-colour extraction for the colour-matched hero banner
   palette_generator: ^0.3.3+3
 
@@ -154,6 +157,8 @@ dependencies:
   background_downloader: 9.5.5
   permission_handler: ^11.3.1
   flutter_background_service: ^5.1.0
+  zangetsu_ios_hls:
+    path: packages/zangetsu_ios_hls
   # Local notifications for "new episode" alerts on subscribed shows.
   flutter_local_notifications: ^17.2.4
   # Discord Rich Presence: gateway WebSocket + secure storage for the
@@ -186,10 +191,6 @@ dependencies:
   shared_preferences: ^2.5.5
 dev_dependencies:
   video_player_platform_interface: ^6.9.0
-  # Test-only: gives the EPUB tests a REAL XML parse, which catches what a
-  # hand-rolled tag-balance check cannot (an unescaped '&', a bad attribute)
-  # — exactly what a strict e-reader rejects the whole file over.
-  xml: ^6.5.0
   flutter_test:
     sdk: flutter
   integration_test:
@@ -229,8 +230,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/licenses/adaptive_palette.txt
+    - assets/licenses/socks_socket.txt
     - assets/licenses/discord_social_sdk.txt
     - assets/icons/lucide/
+    # Anime4K shaders for the Android mpv player.
+    - assets/anime4k/
     # Shared with Android's native network security configuration.
     - android/app/src/main/res/raw/trusted_roots.pem
     - LICENSE-MPL-2.0.txt
@@ -249,6 +253,8 @@ flutter:
     - assets/js/nuvio_cryptojs.js
     # Brand wordmark extracted from the logo (exact lettering) for header/splash.
     - assets/icon/wordmark.png
+    # Logo + wordmark on dark, for the Stats share picture.
+    - assets/brand/zangetsu-logo-for-dark.png
     # Square app icon — shown on the About screen.
     - assets/icon/app_icon.png
     # Launcher-icon previews for the Appearance picker (mipmaps are not
@@ -267,6 +273,14 @@ flutter:
     - assets/icon/providers/mangabaka.png
     - assets/icon/providers/discord.png
     - assets/icon/providers/stremio.png
+    # Source providers' own logos, for the Sources tab and Providers page.
+    - assets/icon/providers/zangetsu.png
+    - assets/icon/providers/cloudstream.png
+    - assets/icon/providers/aniyomi.png
+    - assets/icon/providers/mihon.png
+    - assets/icon/providers/lnreader.png
+    - assets/icon/providers/nuvio.png
+    - assets/icon/providers/mangayomi.png
 
   fonts:
     - family: Inter
@@ -281,6 +295,13 @@ flutter:
     - family: Nunito
       fonts:
         - asset: assets/fonts/Nunito-Regular.ttf
+
+    # The episode card's number and name (EpisodeCardView reads the file). Its
+    # own family, so it can't clash with the downloadable Rubik.
+    - family: EpisodeCard
+      fonts:
+        - asset: assets/fonts/Rubik-SemiBold.ttf
+          weight: 600
 
     # Noto Sans stays bundled — the libass Android fallback + an offline-safe
     # default subtitle font. The other subtitle fonts are download-on-demand

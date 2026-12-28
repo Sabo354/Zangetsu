@@ -100,6 +100,18 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _pickSharpenMode() async {
+    final l10n = context.l10n;
+    final picked = await _pick<String>(
+      title: l10n.animeSharpenMode,
+      options: animeSharpenModeOptions(l10n),
+      current: _prefs.animeSharpenMode,
+    );
+    if (picked == null) return;
+    await _prefs.setAnimeSharpenMode(picked);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadCacheSize() async {
     final n = await MediaCache.sizeBytes();
     if (mounted) setState(() => _cacheBytes = n);
@@ -896,6 +908,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             'seekbarStyle',
             'playerControls',
             'portraitVideoEdgeToEdge',
+            'playerRespectNotch',
+            'playerSheetSide',
             'ambientPlayer',
             'ambientLandscape',
             'defaultAspect',
@@ -947,7 +961,11 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
         (
           label: l.downloads,
-          ids: const ['opensubtitlesAPIKey', 'autoDownloadSubtitles'],
+          ids: const [
+            'opensubtitlesAPIKey',
+            'subdlAPIKey',
+            'autoDownloadSubtitles',
+          ],
           id: 'downloads',
         ),
       ]),
@@ -957,6 +975,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           ids: const [
             'defaultPlayer',
             'autoPlayerFallback',
+            'serverFailToast',
             'videoDecoder',
             'videoRenderer',
           ],
@@ -964,7 +983,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
         (
           label: l.anime4kEnhancement,
-          ids: const ['anime4kEnhancement', 'anime4kGPUTier'],
+          ids: const [
+            'animeUpscale',
+            'animeSharpen',
+            'animeSharpenMode',
+            'anime4kEnhancement',
+            'anime4kGPUTier',
+          ],
           id: 'anime4kEnhancement',
         ),
         (
@@ -1057,9 +1082,52 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 onTap: _pickRenderer,
               ),
             ),
-          // Anime4K GLSL upscaling — downloaded on demand. One row = Off /
-          // Mid / High (GPU tier). Anime-tuned; may over-sharpen live action.
-          if (!sl<AppMode>().isTv)
+          // Anime4K on Android: two switches and a sharpen level.
+          if (Platform.isAndroid && !sl<AppMode>().isTv) ...[
+            SettingsAnchoredRow(
+              id: 'animeUpscale',
+              child: _toggleRow(
+                icon: Icons.auto_awesome_outlined,
+                title: context.l10n.animeUpscale,
+                subtitle: context.l10n.animeUpscaleDescription,
+                value: _prefs.animeUpscale,
+                onChanged: (value) async {
+                  await _prefs.setAnimeUpscale(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            SettingsAnchoredRow(
+              id: 'animeSharpen',
+              child: _toggleRow(
+                icon: Icons.brush_outlined,
+                title: context.l10n.animeSharpen,
+                subtitle: context.l10n.animeSharpenDescription,
+                value: _prefs.animeSharpen,
+                onChanged: (value) async {
+                  await _prefs.setAnimeSharpen(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            if (_prefs.animeSharpen)
+              SettingsAnchoredRow(
+                id: 'animeSharpenMode',
+                child: SettingsTile(
+                  icon: Icons.speed_outlined,
+                  title: context.l10n.animeSharpenMode,
+                  subtitle: _labelFor(
+                    animeSharpenModeOptions(context.l10n),
+                    _prefs.animeSharpenMode,
+                    context.l10n.animeSharpenQuality,
+                  ),
+                  onTap: _pickSharpenMode,
+                ),
+              ),
+          ],
+          // Elsewhere: styles downloaded on demand. Anime-tuned; may
+          // over-sharpen live action.
+          if (!Platform.isAndroid && !sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'anime4kEnhancement',
               child: SettingsTile(
@@ -1087,7 +1155,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                     : (!_shadersReady ? _downloadShaders : _pickShaderStyle),
               ),
             ),
-          if (!sl<AppMode>().isTv &&
+          if (!Platform.isAndroid &&
+              !sl<AppMode>().isTv &&
               _shadersReady &&
               _prefs.videoShaderStyle != 'off')
             SettingsAnchoredRow(
@@ -1138,6 +1207,19 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 value: _prefs.autoPlayerFallback,
                 onChanged: (value) async {
                   await _prefs.setAutoPlayerFallback(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            SettingsAnchoredRow(
+              id: 'serverFailToast',
+              child: _toggleRow(
+                icon: Icons.notifications_active_outlined,
+                title: context.l10n.serverFailToast,
+                subtitle: context.l10n.serverFailToastDescription,
+                value: _prefs.serverFailToast,
+                onChanged: (value) async {
+                  await _prefs.setServerFailToast(value);
                   if (mounted) setState(() {});
                 },
               ),
@@ -1489,22 +1571,36 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 },
               ),
             ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'playerRespectNotch',
+              child: _toggleRow(
+                icon: Icons.stay_current_landscape_outlined,
+                title: context.l10n.playerRespectNotch,
+                subtitle: context.l10n.playerRespectNotchHelp,
+                value: _prefs.playerRespectNotch,
+                onChanged: (v) async {
+                  await _prefs.setPlayerRespectNotch(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
           // Portrait-only concept — the TV player has no "watch page" for
           // it to sit behind. Both engines (mpv and native) read this.
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'ambientPlayer',
               child: _lockedByPerformance(
-_toggleRow(
-                icon: Icons.gradient_outlined,
-                title: context.l10n.ambientPlayer,
-                subtitle: context.l10n.ambientPlayerDescription,
-                value: _prefs.ambientPlayer,
-                onChanged: (v) async {
-                  await _prefs.setAmbientPlayer(v);
-                  if (mounted) setState(() {});
-                },
-              ),
+                _toggleRow(
+                  icon: Icons.gradient_outlined,
+                  title: context.l10n.ambientPlayer,
+                  subtitle: context.l10n.ambientPlayerDescription,
+                  value: _prefs.ambientPlayer,
+                  onChanged: (v) async {
+                    await _prefs.setAmbientPlayer(v);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (!sl<AppMode>().isTv)
@@ -1527,49 +1623,64 @@ _toggleRow(
             SettingsAnchoredRow(
               id: 'playerUiStyle',
               child: _lockedByPerformance(
-PlayerUiStylePicker(
-                title: context.l10n.playerUiStyle,
-                currentStyle: _prefs.playerUiStyle,
-                classicLabel: context.l10n.playerUiClassic,
-                glassLabel: context.l10n.playerUiGlassDock,
-                onChanged: (value) async {
-                  await _prefs.setPlayerUiStyle(value);
-                  if (mounted) setState(() {});
-                },
-              ),
+                PlayerUiStylePicker(
+                  title: context.l10n.playerUiStyle,
+                  currentStyle: _prefs.playerUiStyle,
+                  classicLabel: context.l10n.playerUiClassic,
+                  glassLabel: context.l10n.playerUiGlassDock,
+                  onChanged: (value) async {
+                    await _prefs.setPlayerUiStyle(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'playerGlassBlur',
               child: _lockedByPerformance(
-_playerAppearancePicker(
-                title: context.l10n.playerGlassBlur,
-                help: context.l10n.playerGlassBlurHelp,
-                value: _prefs.playerGlassBlur,
-                options: {
-                  PlaybackPrefs.playerGlassOff: context.l10n.off,
-                  PlaybackPrefs.playerGlassAuto: context.l10n.auto,
-                  PlaybackPrefs.playerGlassLive: context.l10n.playerGlassLive,
-                },
-                save: _prefs.setPlayerGlassBlur,
+                _playerAppearancePicker(
+                  title: context.l10n.playerGlassBlur,
+                  help: context.l10n.playerGlassBlurHelp,
+                  value: _prefs.playerGlassBlur,
+                  options: {
+                    PlaybackPrefs.playerGlassOff: context.l10n.off,
+                    PlaybackPrefs.playerGlassAuto: context.l10n.auto,
+                    PlaybackPrefs.playerGlassLive: context.l10n.playerGlassLive,
+                  },
+                  save: _prefs.setPlayerGlassBlur,
+                ),
               ),
+            ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'playerSheetSide',
+              child: _playerAppearancePicker(
+                title: context.l10n.playerSheetSide,
+                help: context.l10n.playerSheetSideHelp,
+                value: _prefs.playerSheetSide,
+                options: {
+                  PlaybackPrefs.playerSheetBottom: context.l10n.sheetSideBottom,
+                  PlaybackPrefs.playerSheetLeft: context.l10n.sheetSideLeft,
+                  PlaybackPrefs.playerSheetRight: context.l10n.sheetSideRight,
+                },
+                save: _prefs.setPlayerSheetSide,
               ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'seekbarStyle',
               child: _lockedByPerformance(
-SeekbarStylePicker(
-                title: context.l10n.seekbarStyle,
-                currentStyle: _prefs.seekbarStyle,
-                wavyLabel: context.l10n.seekbarStyleWavy,
-                normalLabel: context.l10n.seekbarStyleNormal,
-                onChanged: (value) async {
-                  await _prefs.setSeekbarStyle(value);
-                  if (mounted) setState(() {});
-                },
-              ),
+                SeekbarStylePicker(
+                  title: context.l10n.seekbarStyle,
+                  currentStyle: _prefs.seekbarStyle,
+                  wavyLabel: context.l10n.seekbarStyleWavy,
+                  normalLabel: context.l10n.seekbarStyleNormal,
+                  onChanged: (value) async {
+                    await _prefs.setSeekbarStyle(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (sl<AppMode>().isTv && !isAppleTv)
@@ -1800,6 +1911,17 @@ SeekbarStylePicker(
             ),
           ),
           SettingsAnchoredRow(
+            id: 'subdlAPIKey',
+            child: SettingsTile(
+              icon: Icons.vpn_key_outlined,
+              title: 'SubDL API key',
+              subtitle: _prefs.subDlApiKey.trim().isEmpty
+                  ? 'Required for SubDL search in the player'
+                  : 'Key saved — SubDL search enabled',
+              onTap: _editSubDlApiKey,
+            ),
+          ),
+          SettingsAnchoredRow(
             id: 'subtitleLanguage',
             child: SettingsTile(
               icon: Icons.language_outlined,
@@ -1908,6 +2030,23 @@ SeekbarStylePicker(
     );
     if (key == null) return; // dismissed
     await _prefs.setSubtitleApiKey(key.trim());
+    if (mounted) setState(() {});
+  }
+
+  /// Optional own SubDL key (subdl.com → API). Empty = the app's built-in key.
+  Future<void> _editSubDlApiKey() async {
+    final key = await showDialog<String>(
+      context: context,
+      builder: (_) => _ApiKeyDialog(
+        initial: _prefs.subDlApiKey,
+        title: 'SubDL API key',
+        help:
+            'A free key from subdl.com (API). Needed to search SubDL in the '
+            'player.',
+      ),
+    );
+    if (key == null) return; // dismissed
+    await _prefs.setSubDlApiKey(key.trim());
     if (mounted) setState(() {});
   }
 }

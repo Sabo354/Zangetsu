@@ -8,9 +8,7 @@
 //
 // What's under test now:
 //  - ProvidersHubScreen (phone view) has no "Zangetsu Manga" row / section —
-//    the existing three streaming rows stay exactly as they are today, and
-//    the ACTIVE-badge exclusivity rule (a reading source must not badge the
-//    Zangetsu streaming row) still holds even with the dedicated row gone.
+//    the other rows are unaffected.
 //  - Settings → Sources no longer has a "Manga & Novel" entry.
 import 'dart:io';
 
@@ -40,7 +38,6 @@ import 'package:watch_app/core/tracker/simkl_service.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
 import 'package:watch_app/features/settings/settings_screen.dart';
 import 'package:watch_app/features/sources/providers_hub_screen.dart';
-import 'package:watch_app/features/sources/zangetsu_sources_screen.dart';
 
 // ---------------------------------------------------------------------------
 // Shared fakes
@@ -133,7 +130,13 @@ void main() {
     });
 
     Future<void> pump(WidgetTester tester) async {
-      await tester.pumpWidget(const MaterialApp(home: ProvidersHubScreen()));
+      // Above the Navigator, as in the app.
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: sl<ActiveSourceCubit>(),
+          child: const MaterialApp(home: ProvidersHubScreen()),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -149,18 +152,18 @@ void main() {
       await pump(tester);
 
       expect(find.text('Zangetsu Manga'), findsNothing);
-      expect(find.text('MANGA & NOVEL'), findsNothing);
+      expect(find.text('Manga & Novels'), findsNothing);
     });
 
-    testWidgets('the existing Zangetsu row is unchanged — same title, desc and '
+    testWidgets('the existing Zangetsu row is unchanged — same title and '
         'unfiltered total (reading sources still count toward it, as today)', (
       tester,
     ) async {
       await pump(tester);
 
       expect(find.text('Zangetsu'), findsOneWidget);
-      expect(find.text('Built-in JS providers'), findsOneWidget);
-      expect(find.text('3 sources'), findsOneWidget); // all 3, unfiltered
+      // All 3, unfiltered: on its row and as the page's total.
+      expect(find.text('3 sources'), findsNWidgets(2));
     });
 
     testWidgets(
@@ -174,80 +177,19 @@ void main() {
       },
     );
 
-    // ── Fix round 1, finding 1: ACTIVE badge must be exclusive ────────────
-    testWidgets(
-      'an anime active source badges the Zangetsu row (unchanged today)',
-      (tester) async {
-        sl.unregister<ActiveSourceCubit>();
-        sl.registerSingleton<ActiveSourceCubit>(
-          ActiveSourceCubit(fallback: 'anime1'),
-        );
-        await pump(tester);
+    testWidgets('does not say which provider is active', (tester) async {
+      sl.unregister<ActiveSourceCubit>();
+      sl.registerSingleton<ActiveSourceCubit>(
+        ActiveSourceCubit(fallback: 'anime1'),
+      );
+      await pump(tester);
 
-        // Only row on screen in this (non-Android) test host is Zangetsu —
-        // CS/Aniyomi/Mihon are all Android-gated — so a single ACTIVE badge
-        // sitting right on Zangetsu's line is what "badges the Zangetsu row"
-        // reduces to here.
-        expect(find.text('ACTIVE'), findsOneWidget);
-        final activeY = tester.getTopLeft(find.text('ACTIVE')).dy;
-        final zangetsuY = tester.getTopLeft(find.text('Zangetsu')).dy;
-        expect((activeY - zangetsuY).abs(), lessThan(30));
-      },
-    );
-
-    // The Zangetsu Manga row this used to compare against is gone, but the
-    // rule it guarded is still live: a reading source active under the
-    // Zangetsu ecosystem must not badge the Zangetsu *streaming* row.
-    // (activeIsReading in providers_hub_screen.dart.)
-    testWidgets(
-      'a manga active source does not badge the Zangetsu streaming row',
-      (tester) async {
-        sl.unregister<ActiveSourceCubit>();
-        sl.registerSingleton<ActiveSourceCubit>(
-          ActiveSourceCubit(fallback: 'manga1'),
-        );
-        await pump(tester);
-
-        // No dedicated reading row exists any more to carry the badge
-        // instead, so with the exclusion working, nothing should show
-        // ACTIVE at all.
-        expect(find.text('ACTIVE'), findsNothing);
-      },
-    );
-
-    // scopeToReading is still live production behavior of
-    // ZangetsuSourcesScreen — just no longer reachable from this hub. It's
-    // still reachable from Settings → Manga & Novel (untouched), so this
-    // pins the behavior directly rather than losing coverage of it.
-    testWidgets(
-      'ZangetsuSourcesScreen(scopeToReading: true) scopes the Installed tab '
-      'to reading providers, with a Show all escape hatch back to everything',
-      (tester) async {
-        await tester.pumpWidget(
-          const MaterialApp(home: ZangetsuSourcesScreen(scopeToReading: true)),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Manga One'), findsOneWidget);
-        expect(find.text('Novel One'), findsOneWidget);
-        // Anime provider is hidden by default — this is the actual "different
-        // from streaming mode" the user asked for, not just a different tile.
-        expect(find.text('Anime One'), findsNothing);
-
-        // The user can still always reach everything.
-        final showAll = find.text('Show all');
-        expect(showAll, findsOneWidget);
-        await tester.tap(showAll);
-        await tester.pumpAndSettle();
-
-        expect(find.text('Anime One'), findsOneWidget);
-        expect(find.text('Manga One'), findsOneWidget);
-        expect(find.text('Novel One'), findsOneWidget);
-      },
-    );
+      expect(find.textContaining(RegExp('active', caseSensitive: false)),
+          findsNothing);
+    });
 
     testWidgets(
-      'tapping Zangetsu (unscoped) still shows every provider, no scoping UI',
+      'tapping Zangetsu shows every provider',
       (tester) async {
         await pump(tester);
 
@@ -257,7 +199,6 @@ void main() {
         expect(find.text('Anime One'), findsOneWidget);
         expect(find.text('Manga One'), findsOneWidget);
         expect(find.text('Novel One'), findsOneWidget);
-        expect(find.text('Show all'), findsNothing);
       },
     );
   });

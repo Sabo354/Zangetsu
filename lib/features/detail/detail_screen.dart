@@ -12,9 +12,11 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, TargetPlatform, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart' as preview;
+import '../player/native_mpv_route.dart';
 import '../player/engine/z_types.dart' show Media;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -156,7 +158,15 @@ import '../reader/novel_reader_screen.dart';
 import '../trailer/trailer_screen.dart';
 import 'cubit/detail_cubit.dart';
 import 'wrong_title_sheet.dart';
+import '../../core/profiles/viewer_profile.dart';
+import '../comments/comment_counts.dart';
+import '../comments/comment_imdb.dart';
+import '../comments/comment_mangabaka.dart';
+import '../comments/comments_api.dart';
+import '../comments/comments_subject.dart';
+import '../comments/comments_tab.dart';
 import '../../l10n/l10n.dart';
+import 'package:watch_app/core/ui/sized_cached_image.dart';
 
 part 'detail_hero.dart';
 part 'detail_native_trailer.dart';
@@ -421,8 +431,16 @@ class DetailScreen extends StatelessWidget {
     required this.item,
     this.prefer,
     this.initialTab = 0,
+    this.commentNumber,
+    this.focusCommentId,
   });
   final MediaItem item;
+
+  /// Episode or chapter whose comments to open first (a comment notification).
+  final double? commentNumber;
+
+  /// The exact comment to open on its own screen once the Comments tab is up.
+  final int? focusCommentId;
 
   /// Which page opens first: 0 Overview, 1 Episodes (or Chapters), 2 Comments.
   final int initialTab;
@@ -433,10 +451,21 @@ class DetailScreen extends StatelessWidget {
   final PreferredProvider? prefer;
 
   /// Opens with a Cue spring while the lightweight tapped-title preview shows.
-  static Route<void> route(MediaItem item, {PreferredProvider? prefer}) =>
-      _CueDetailRoute(
-        pageBuilder: (_, _, _) => DetailScreen(item: item, prefer: prefer),
-      );
+  static Route<void> route(
+    MediaItem item, {
+    PreferredProvider? prefer,
+    int initialTab = 0,
+    double? commentNumber,
+    int? focusCommentId,
+  }) => _CueDetailRoute(
+    pageBuilder: (_, _, _) => DetailScreen(
+      item: item,
+      prefer: prefer,
+      initialTab: initialTab,
+      commentNumber: commentNumber,
+      focusCommentId: focusCommentId,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -453,7 +482,13 @@ class DetailScreen extends StatelessWidget {
         // label agree instead of one naming AniList over MAL's data.
         prefer: prefer ?? _preferFromName(item.savedFrom),
       )..load(),
-      child: _DetailView(item: item, prefer: prefer, initialTab: initialTab),
+      child: _DetailView(
+        item: item,
+        prefer: prefer,
+        initialTab: initialTab,
+        commentNumber: commentNumber,
+        focusCommentId: focusCommentId,
+      ),
     );
   }
 }
@@ -497,9 +532,17 @@ class _CueDetailRoute extends PageRouteBuilder<void>
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DetailView extends StatefulWidget {
-  const _DetailView({required this.item, this.prefer, this.initialTab = 0});
+  const _DetailView({
+    required this.item,
+    this.prefer,
+    this.initialTab = 0,
+    this.commentNumber,
+    this.focusCommentId,
+  });
   final MediaItem item;
   final int initialTab;
+  final double? commentNumber;
+  final int? focusCommentId;
 
   /// The catalogue this title was opened from, so the name matches the data.
   final PreferredProvider? prefer;
@@ -510,6 +553,9 @@ class _DetailView extends StatefulWidget {
 
 class _DetailViewState extends State<_DetailView>
     with TickerProviderStateMixin {
+  /// The comment a notification pointed at was opened already (a rebuilt Comments tab must not open it twice).
+  bool _focusUsed = false;
+
   /// Banner height: tall, scaling with the screen width (about 490px on a
   /// typical phone). Set from the screen size each time the page builds.
   double _heroHeight = 320;
@@ -585,6 +631,7 @@ class _DetailViewState extends State<_DetailView>
 
   bool _showAppBarTitle = false;
   bool _hasEntered = false;
+  bool _closing = false;
   Animation<double>? _routeAnimation;
 
   // The episode url we've already kicked a background source-prefetch for, so we
@@ -602,10 +649,19 @@ class _DetailViewState extends State<_DetailView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final animation = route?.animation;
     if (identical(animation, _routeAnimation)) return;
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
     _routeAnimation = animation;
+    // A committed pop starts the exit fade. A cancelled back gesture or a
+    // player covering this page should keep the detail work alive.
+    route?.popped.then((_) {
+      if (!mounted || _routeAnimation != animation) return;
+      _closing = true;
+      _prefetchTimer?.cancel();
+      _playerWarmupTimer?.cancel();
+    });
     if (animation == null || animation.status == AnimationStatus.completed) {
       _hasEntered = true;
     } else {
@@ -681,6 +737,13 @@ class _DetailViewState extends State<_DetailView>
     }
     return false;
   }
+
+  final CommentCounts _commentCounts = CommentCounts();
+  String? _commentImdbAsked;
+  ({int id, bool isTv})? _commentImdbTmdb;
+  // Manga/novel with no MAL id: the MangaBaka series for this exact title.
+  String? _commentMbAsked;
+  MangabakaMatch? _commentMb;
 
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
@@ -793,6 +856,8 @@ class _DetailViewState extends State<_DetailView>
       }
       final prefs = sl<PlaybackPrefs>();
       if (prefs.externalPlayerPackage.isNotEmpty) return;
+      // Android phones play on the native mpv screen; only iOS still uses this Flutter core.
+      if (!Platform.isIOS) return;
       _playerWarmupPool = sl<MpvPlayerPool>();
       _playerWarmupPool!.warmUp(libass: prefs.styledSubtitles);
     });
@@ -801,7 +866,7 @@ class _DetailViewState extends State<_DetailView>
   /// Repaint the pinned app bar in the new tint: it paints the same wash as the
   /// body, so the bar must follow the extracted colour to stay opaque.
   void _onTintChanged() {
-    if (mounted) setState(() {});
+    if (mounted && !_closing) setState(() {});
   }
 
   /// Any theme change rebuilds: picks up the Title artwork toggle being
@@ -895,6 +960,7 @@ class _DetailViewState extends State<_DetailView>
   @override
   void dispose() {
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
+    _commentCounts.dispose();
     _playerWarmupTimer?.cancel();
     final prepared = _playerWarmupPool;
     if (prepared != null) unawaited(prepared.clear());
@@ -921,7 +987,7 @@ class _DetailViewState extends State<_DetailView>
   /// source is already matched, so opening a detail page never starts an
   /// Auto Resolve sweep across every installed provider.
   void _maybePrefetch(String epUrl, String sourceId) {
-    if (sourceId == stremioSourceId) return;
+    if (_closing || sourceId == stremioSourceId) return;
     if (_prefetchedEpUrl == epUrl) return;
     final zMode = sourceId == ZmodeIds.sourceId;
     if (zMode && _zModeMatchedSource() == null) return;
@@ -1358,6 +1424,7 @@ class _DetailViewState extends State<_DetailView>
       ),
     ).showPicker(
       context,
+      mode: c.contentMode,
       onPick: (id) async {
         await matcher.chooseSource(c, id);
         // dropCache: false — the source just switched TO was never in it.
@@ -2037,11 +2104,13 @@ class _DetailViewState extends State<_DetailView>
           episodePlayerRoute(
             nativeHandoff:
                 Platform.isAndroid &&
-                stremioPlayerPackage(
-                      widget.item.sourceId,
-                      initialSource,
-                      playerOverride?.package ??
-                          sl<PlaybackPrefs>().externalPlayerPackage,
+                routedPlayer(
+                      stremioPlayerPackage(
+                        widget.item.sourceId,
+                        initialSource,
+                        playerOverride?.package ??
+                            sl<PlaybackPrefs>().externalPlayerPackage,
+                      ),
                     ) ==
                     PlaybackPrefs.androidPlayerId,
             builder: (_) => PlayerScreen(
@@ -2616,6 +2685,7 @@ class _DetailViewState extends State<_DetailView>
           Material(
             type: MaterialType.transparency,
             child: BlocBuilder<DetailCubit, DetailState>(
+              buildWhen: (_, _) => !_closing,
               builder: (context, state) {
                 // Loading and loaded are two different screens; crossfade
                 // between them so the page never blinks from one to the other.
@@ -2968,6 +3038,52 @@ class _DetailViewState extends State<_DetailView>
       ],
     );
 
+    final ownTmdb = detail.tmdbId ?? item.tmdbId;
+    final imdb = detail.imdbId ?? item.imdbId;
+    if (ownTmdb == null &&
+        (detail.malId ?? item.malId) == null &&
+        imdb != null &&
+        _commentImdbAsked != imdb) {
+      _commentImdbAsked = imdb;
+      tmdbForImdb(imdb).then((r) {
+        if (mounted && r != null) setState(() => _commentImdbTmdb = r);
+      });
+    }
+    final viaImdb = ownTmdb == null ? _commentImdbTmdb : null;
+    final ownMal = detail.malId ?? item.malId;
+    final readingKind =
+        detail.type == ProviderType.manga || detail.type == ProviderType.novel;
+    if (readingKind &&
+        ownMal == null &&
+        _commentMbAsked != detail.title &&
+        sl<AuthCubit>().state.isLoggedIn) {
+      final asked = _commentMbAsked = detail.title;
+      _commentMb = null;
+      mangabakaForTitle(
+        asked,
+        novel: detail.type == ProviderType.novel,
+      ).then((r) {
+        if (mounted && r != null && _commentMbAsked == asked) {
+          setState(() => _commentMb = r);
+        }
+      });
+    }
+    final viaMb = readingKind &&
+            ownMal == null &&
+            _commentMbAsked == detail.title
+        ? _commentMb
+        : null;
+    final commentTarget = CommentTarget(
+      type: detail.type,
+      malId: ownMal ?? viaMb?.malId,
+      mangabakaId: viaMb?.id,
+      tmdbId: ownTmdb ?? viaImdb?.id,
+      isFilm: viaImdb != null ? !viaImdb.isTv : detail.isFilm,
+    );
+    if (commentTarget.showKey != null && sl<AuthCubit>().state.isLoggedIn) {
+      _commentCounts.load(sl<CommentsApi>(), commentTarget.showKey!);
+    }
+
     // Built once here; _tabletBody decides how it is wrapped (phone: as is).
     final detailPages = _FadePages(
       controller: _tabController,
@@ -3014,6 +3130,13 @@ class _DetailViewState extends State<_DetailView>
         ),
         // ── Episodes ──────────────────────────────────────────────────────
         _EpisodesTab(
+          commentCounts: _commentCounts,
+          commentKeyOf: commentTarget.showKey == null
+              ? null
+              : (e) => commentTarget.subject(
+                  number: e.number,
+                  season: e.season,
+                ),
           loading: state.episodesLoading,
           versionPicker: showSubDubFor(detail)
               ? SegmentedButton<String>(
@@ -3085,8 +3208,27 @@ class _DetailViewState extends State<_DetailView>
           filmTitle: detail.title,
           hasScheduledVideos: detail.hasScheduledVideos,
         ),
-        // ── Comments: not built yet ─────────────────────────────────────────
-        _emptyTab(Icons.forum_outlined, context.l10n.watchComingSoon),
+        // ── Comments ────────────────────────────────────────────────────────
+        CommentsTab(
+          key: ValueKey('comments-${commentTarget.showKey}'),
+          target: commentTarget,
+          episodes: [for (final e in eps) (number: e.number, season: e.season)],
+          // open on the episode they're up to, not always the first
+          focusCommentId: _focusUsed ? null : widget.focusCommentId,
+          onFocusOpened: () => _focusUsed = true,
+          initialNumber:
+              widget.commentNumber ??
+              (eps.isEmpty
+                  ? null
+                  : eps[(isReading
+                                ? (readResume?.index ?? 0)
+                                : _resumeIndex(eps))
+                            .clamp(0, eps.length - 1)]
+                        .number),
+          profileId: sl<ViewerProfileStore>().activeProfile.id,
+          isKids: sl<ViewerProfileStore>().activeProfile.isKids,
+          signedIn: sl<AuthCubit>().state.isLoggedIn,
+        ),
       ],
     );
 
@@ -3454,7 +3596,7 @@ class _DetailViewState extends State<_DetailView>
                                 : context.l10n.episodes),
                     ],
                     trailingLabel: context.l10n.watchComments,
-                    trailingIcon: Icons.forum_outlined,
+                    trailingIcon: CupertinoIcons.chat_bubble_2,
                   ),
                   tint: ThemeController.adaptiveColour ? _tint : null,
                 ),

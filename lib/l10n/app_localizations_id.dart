@@ -1330,6 +1330,32 @@ class AppLocalizationsId extends AppLocalizations {
       'Unduhan shader gagal — cek jaringan';
 
   @override
+  String get animeUpscale => 'Upscaler anime';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Menaikkan resolusi anime ke minimal 1440p, atau ke resolusi layar jika lebih tinggi';
+
+  @override
+  String get animeSharpen => 'Penajam garis anime';
+
+  @override
+  String get animeSharpenDescription =>
+      'Memulihkan dan menajamkan garis gambar anime';
+
+  @override
+  String get animeSharpenMode => 'Tingkat ketajaman';
+
+  @override
+  String get animeSharpenPerformance => 'Performa';
+
+  @override
+  String get animeSharpenBalanced => 'Seimbang';
+
+  @override
+  String get animeSharpenQuality => 'Kualitas';
+
+  @override
   String get anime4kEnhancement => 'Peningkatan Anime4K';
 
   @override
@@ -1609,11 +1635,20 @@ class AppLocalizationsId extends AppLocalizations {
   String get animationStyle => 'Gaya animasi';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'Matikan Material You untuk memilih warna sendiri';
 
   @override
   String get downloadsZangetsu => 'Unduhan › Zangetsu';
+
+  @override
+  String get insideTheApp => 'Di dalam aplikasi';
 
   @override
   String get removableDrive => 'Drive yang bisa dilepas';
@@ -3006,9 +3041,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Buka di browser';
-
-  @override
   String get markAsRead => 'Tandai sudah dibaca';
 
   @override
@@ -3273,7 +3305,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get relations => 'Relasi';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Ringkasan';
 
   @override
   String get director => 'Director';
@@ -3300,6 +3332,9 @@ class AppLocalizationsId extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return '$count episode ditandai sudah ditonton';
   }
+
+  @override
+  String get openInBrowser => 'Buka di browser';
 
   @override
   String get openInBrowserSubtitle => 'Baca bab ini di situs milik sumber';
@@ -6331,6 +6366,22 @@ class AppLocalizationsId extends AppLocalizations {
   String get settingsPosterLabels => 'Label poster';
 
   @override
+  String get settingsPosterBadgeStyle => 'Gaya lencana';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Warna poster';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Klasik';
+
+  @override
+  String get settingsPosterBadgeTintedDescription =>
+      'Seperti Lanjutkan Menonton: gunakan warna setiap poster untuk lencana dan area di belakangnya';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Lencana gelap netral';
+
+  @override
   String get settingsPosterAudioLabel => 'Label subtitel dan sulih suara';
 
   @override
@@ -6504,6 +6555,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'URL Skrip (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Pilih scraper';
 
   @override
@@ -6649,6 +6703,29 @@ class AppLocalizationsId extends AppLocalizations {
   String get playerGlassBlur => 'Buram kaca';
 
   @override
+  String get playerRespectNotch => 'Hindari takik layar';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Jauhkan kontrol pemutar dari takik kamera dalam orientasi lanskap';
+
+  @override
+  String get playerSheetSide => 'Posisi menu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Tempat menu pemutar terbuka dalam lanskap. Potret selalu di bawah.';
+
+  @override
+  String get sheetSideBottom => 'Bawah';
+
+  @override
+  String get sheetSideLeft => 'Kiri';
+
+  @override
+  String get sheetSideRight => 'Kanan';
+
+  @override
   String get playerGlassBlurHelp => 'Berlaku untuk Nuvio Larp.';
 
   @override
@@ -6663,4 +6740,833 @@ class AppLocalizationsId extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'E$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Pembaruan unduhan langsung';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Tampilkan progres unduhan aktif di tampilan sistem Android yang didukung.';
+
+  @override
+  String get downloadLiveUpdatesSettings =>
+      'Pengaturan Pembaruan Langsung sistem';
+
+  @override
+  String get playerTorrentFindingPeers => 'Mencari peer…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Buffering $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Memulai…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Torrent hanya berjalan lewat Wi-Fi. Aktifkan data seluler untuk torrent di Pengaturan › Torrent.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Torrent ini tidak dapat diputar: tidak ada peer atau waktu habis. Coba sumber lain.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
+
+  @override
+  String get torboxConnectedInstant => 'Terhubung · Instan';
+
+  @override
+  String get torboxAccount => 'Akun';
+
+  @override
+  String get torboxSignIn => 'Masuk dengan TorBox';
+
+  @override
+  String get torboxEnterKey => 'Masukkan kunci API';
+
+  @override
+  String get torboxTestConnection => 'Uji koneksi';
+
+  @override
+  String get torboxInstantPlayback => 'Pemutaran instan';
+
+  @override
+  String get torboxEnable => 'Aktifkan TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p =>
+      'Kecualikan stream P2P yang tidak ada di cache';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'Sembunyikan torrent kecuali TorBox mengonfirmasi bahwa torrent ada di cache. Tautan langsung tetap tersedia.';
+
+  @override
+  String get torboxPrepareLinks => 'Siapkan tautan teratas';
+
+  @override
+  String get torboxPlanFree => 'Gratis';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox menolak kunci API. Periksa kunci atau sambungkan kembali.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'Tidak dapat menghubungi TorBox. Coba lagi.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Buka tautan ini di perangkat ini atau perangkat lain dan masukkan kode di bawah.';
+
+  @override
+  String get torboxCopyLink => 'Salin tautan';
+
+  @override
+  String get torboxLinkCopied => 'Tautan disalin';
+
+  @override
+  String get torboxDeviceWaiting => 'Menunggu persetujuan TorBox…';
+
+  @override
+  String get torboxDeviceExpired =>
+      'Kode kedaluwarsa. Mulai proses masuk lagi.';
+
+  @override
+  String get torboxChecking => 'Memeriksa cache TorBox…';
+
+  @override
+  String get torboxCached => 'ADA DI CACHE';
+
+  @override
+  String get torboxUncached => 'TIDAK ADA DI CACHE';
+
+  @override
+  String get torboxUnknown => 'TIDAK DIKETAHUI';
+
+  @override
+  String get torboxLinkNotCached =>
+      'Stream ini tidak lagi ada di cache TorBox.';
+
+  @override
+  String get torboxStreamFilters => 'Filter stream';
+
+  @override
+  String get torboxMinQuality => 'Kualitas minimum';
+
+  @override
+  String get torboxMaxResults => 'Jumlah hasil maksimum per add-on';
+
+  @override
+  String get torboxUnlimited => 'Tanpa batas';
+
+  @override
+  String get torboxLargestFirst => 'Terbesar dahulu';
+
+  @override
+  String get torboxSmallestFirst => 'Terkecil dahulu';
+
+  @override
+  String get torboxCodec => 'Kodek video';
+
+  @override
+  String get torboxFilterExclude => 'Kecualikan';
+
+  @override
+  String get torboxFilterPrefer => 'Utamakan';
+
+  @override
+  String get torboxFilterOnly => 'Hanya';
+
+  @override
+  String get torboxFormatting => 'Pemformatan';
+
+  @override
+  String get torboxNameTemplate => 'Templat nama';
+
+  @override
+  String get torboxDescriptionTemplate => 'Templat deskripsi';
+
+  @override
+  String get torboxResetFormatting => 'Setel ulang format';
+
+  @override
+  String get torboxFormattingReset => 'Format disetel ulang';
+
+  @override
+  String get torboxLivePreview => 'Pratinjau langsung';
+
+  @override
+  String get torboxCompactPreset => 'Ringkas';
+
+  @override
+  String get torboxDetailedPreset => 'Terperinci';
+
+  @override
+  String get torboxDefaultPreview => 'Menggunakan teks asli add-on';
+
+  @override
+  String get serverFailToast => 'Pemberitahuan saat server gagal';
+
+  @override
+  String get serverFailToastDescription =>
+      'Tampilkan pesan singkat saat server gagal dan pemutar beralih ke server lain';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Sumber itu tidak mau mulai. Mencoba $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Server itu tidak merespons. Mencoba $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother => 'Sumber itu gagal. Mencoba yang lain';
+
+  @override
+  String get anotherServer => 'server lain';
+
+  @override
+  String get playerCardFinding => 'Mencari sumber…';
+
+  @override
+  String get playerCardStarting => 'Memulai streaming…';
+
+  @override
+  String playerCardResuming(String time) {
+    return 'Melanjutkan dari $time';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Episode $number';
+  }
+
+  @override
+  String get srcUpdates => 'Pembaruan';
+
+  @override
+  String get srcUpdateAll => 'Perbarui semua';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Perbarui semua $count';
+  }
+
+  @override
+  String get srcOneSource => '1 sumber';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber diperbarui',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count gagal diperbarui';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Belum ada sumber';
+
+  @override
+  String get srcNoAddonsYet => 'Belum ada addon';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count addon',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return 'Sisa $count';
+  }
+
+  @override
+  String get srcWaiting => 'Menunggu';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at dari $total';
+  }
+
+  @override
+  String get srcGroupReading => 'Manga & Novel';
+
+  @override
+  String get srcGroupUniversal => 'Universal';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return 'Tidak dapat memperbarui $name: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Semuanya sudah terbaru';
+
+  @override
+  String get srcSearchExtensions => 'Cari ekstensi';
+
+  @override
+  String get srcMultiLanguage => 'Multibahasa';
+
+  @override
+  String get srcOther => 'Lainnya';
+
+  @override
+  String get srcObsolete => 'Usang';
+
+  @override
+  String get srcDown => 'Tidak aktif';
+
+  @override
+  String get srcTurnOn => 'Nyalakan';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Copot (menghapus $count sumber)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return 'Tidak ada sumber terpasang yang cocok dengan \"$query\".';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed dari $total terpasang';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'Tidak ada sumber terpasang ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'Belum ada repo ditambahkan ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'Di perangkat ini';
+
+  @override
+  String get srcLocked => 'Profil ini memakai sumber dari profil utama.';
+
+  @override
+  String get srcLockedHint =>
+      'Matikan \"Use primary sources\" di Edit profil untuk memakai sumber sendiri.';
+
+  @override
+  String get srcHide => 'Sembunyikan';
+
+  @override
+  String get srcLatinSpanish => 'Spanyol Latin';
+
+  @override
+  String get srcMovies => 'Film';
+
+  @override
+  String get srcSeries => 'Serial';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Kartun';
+
+  @override
+  String get srcAsianDrama => 'Drama Asia';
+
+  @override
+  String get srcLiveTv => 'TV langsung';
+
+  @override
+  String get srcDocumentary => 'Dokumenter';
+
+  @override
+  String get srcAddMangayomiRepo => 'Tambah repo Mangayomi';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Belum ada repo Mangayomi.\nKetuk \"$button\" untuk menambahkan.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Belum ada repo novel.\nKetuk \"$button\" untuk menambahkan.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber ditambahkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'Gunakan tautan yang diawali https://';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'Tautan harus diakhiri $file';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'Tautan harus diakhiri $file atau $other';
+  }
+
+  @override
+  String get srcHaveRepo => 'Kamu sudah punya repo ini.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'Tidak dapat menambahkan repo ini: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Tambah repo ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Tautan repo';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return 'Tempel tautan yang diakhiri $file';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'Tidak dapat memuat setelan sumber';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'Tidak dapat memuat setelan:\n$error';
+  }
+
+  @override
+  String get srcDeepTest =>
+      'Tes mendalam (membuka satu judul dari tiap sumber)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Menguji $count sumber…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tes mendalam $count sumber…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$working dari $done memberikan hasil.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count tidak membuka apa pun yang bisa diputar.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Kuning merespons tetapi mungkin kosong; hanya merah yang dianggap mati.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count bisa diputar';
+  }
+
+  @override
+  String get srcOpensNothing => 'terbuka, tetapi tidak ada yang bisa diputar';
+
+  @override
+  String get srcCantOpen => 'tidak bisa membuka judul';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name dihapus dari pencarian';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Tanpa video · $count judul';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hasil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Permintaan addon gagal';
+
+  @override
+  String get stremioInstalled => 'Addon terpasang';
+
+  @override
+  String get stremioUpdated => 'Addon diperbarui';
+
+  @override
+  String get stremioRemoved => 'Addon dihapus';
+
+  @override
+  String get stremioEnabled => 'Addon diaktifkan';
+
+  @override
+  String get stremioDisabled => 'Addon dinonaktifkan';
+
+  @override
+  String get stremioMoved => 'Addon dipindahkan';
+
+  @override
+  String stremioUpdateName(String name) {
+    return 'Perbarui $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'URL addon yang sudah diatur';
+
+  @override
+  String get stremioPasteUrl => 'Tempel URL dari halaman setelan addon';
+
+  @override
+  String get stremioRemoveQuestion => 'Hapus addon?';
+
+  @override
+  String get stremioNoSettings => 'Addon ini tidak punya halaman setelan';
+
+  @override
+  String get stremioSettingsFailed => 'Tidak dapat membuka halaman setelan';
+
+  @override
+  String get stremioTitle => 'Addon Stremio';
+
+  @override
+  String get stremioCatalogues => 'Katalog';
+
+  @override
+  String get stremioStreams => 'Stream';
+
+  @override
+  String get stremioSyncPending => 'Sinkronisasi addon tertunda';
+
+  @override
+  String get stremioRetrySync => 'Coba sinkron lagi';
+
+  @override
+  String get stremioAddons => 'Addon';
+
+  @override
+  String get stremioActive => 'Aktif';
+
+  @override
+  String get stremioOff => 'Nonaktif';
+
+  @override
+  String get stremioAdd => 'Tambah Addon';
+
+  @override
+  String get stremioUrl => 'URL addon';
+
+  @override
+  String get stremioWait => 'Mohon tunggu…';
+
+  @override
+  String get stremioInstall => 'Pasang Addon';
+
+  @override
+  String get stremioInstalledAddons => 'Addon Terpasang';
+
+  @override
+  String get stremioEmpty => 'Belum ada addon. Tambahkan satu untuk memulai.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Versi $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Pindah ke atas';
+
+  @override
+  String get stremioMoveDown => 'Pindah ke bawah';
+
+  @override
+  String get stremioConfigure => 'Atur addon';
+
+  @override
+  String get stremioUpdateUrl => 'Perbarui URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber daya',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count katalog',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Bisa diatur';
+
+  @override
+  String get stremioHomeRows => 'Baris beranda';
+
+  @override
+  String get stremioHomeRowsHint =>
+      'Sembunyikan baris, metadata tetap tersedia';
+
+  @override
+  String get stremioRowShown => 'Baris beranda ditampilkan';
+
+  @override
+  String get stremioRowHidden => 'Baris beranda disembunyikan';
+
+  @override
+  String get stremioFootnote =>
+      'Addon menyediakan katalog, metadata, tautan, dan subtitle. URL yang diatur hanya disimpan di perangkat ini.';
+
+  @override
+  String get stremioNoBrowsable => 'Tidak ada yang bisa dijelajahi';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — tambahkan addon katalog untuk menjelajah';
+  }
+
+  @override
+  String get srcOthers => 'Lainnya';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Sudah punya unduhan di ponsel ini? Pilih foldernya dan unduhan akan muncul di sini.';
+
+  @override
+  String get readingFolder => 'Membaca folder…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Unduhan ditemukan. Episode: $episodes · Bab: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'Tidak ada unduhan Zangetsu di folder ini';
+
+  @override
+  String get couldNotReadFolder =>
+      'Folder ini tidak dapat dibaca. Coba pilih lagi.';
+
+  @override
+  String get filesStayAfterUninstall => 'File tetap ada jika Zangetsu dihapus';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Menghapus Zangetsu akan menghapus unduhan yang disimpan di sini.';
+
+  @override
+  String get localTab => 'Lokal';
+
+  @override
+  String get localVideosTitle => 'Tonton video di ponsel ini';
+
+  @override
+  String get localVideosBody =>
+      'Izinkan akses untuk melihat semua video di ponselmu di sini. Tidak ada yang diunggah.';
+
+  @override
+  String get localVideosBodyFiles =>
+      'Izinkan akses untuk melihat video di Foto, atau pilih folder di File. Tidak ada yang diunggah.';
+
+  @override
+  String get videosInFiles => 'Video di File';
+
+  @override
+  String get photosNotAllowed => 'Video di Foto tidak ditampilkan.';
+
+  @override
+  String get allowAccess => 'Izinkan akses';
+
+  @override
+  String get allowAll => 'Izinkan semua';
+
+  @override
+  String get onlyChosenVideos =>
+      'Hanya video yang kamu pilih yang ditampilkan.';
+
+  @override
+  String get noVideosOnPhone => 'Tidak ada video di ponsel ini';
+
+  @override
+  String get hideFolder => 'Sembunyikan folder';
+
+  @override
+  String get showFolder => 'Tampilkan folder';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Tampilkan folder tersembunyi ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count video',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Simpan unduhan ke';
+
+  @override
+  String get videosMangaAndNovels => 'Video, manga, dan novel';
+
+  @override
+  String get mangaAndNovels => 'Manga dan novel';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Jika folder sudah berisi unduhan Zangetsu, unduhan itu muncul kembali sendiri.';
+
+  @override
+  String get localVideos => 'Video';
+
+  @override
+  String get sortLargest => 'Terbesar';
+
+  @override
+  String get localMangaBody =>
+      'Pilih folder manga Anda: file CBZ atau ZIP, atau folder gambar. Tidak ada yang diunggah.';
+
+  @override
+  String get localNovelsBody =>
+      'Pilih folder buku EPUB Anda. Tidak ada yang diunggah.';
+
+  @override
+  String get noMangaInFolder => 'Tidak ada manga di folder ini';
+
+  @override
+  String get noNovelsInFolder => 'Tidak ada buku EPUB di folder ini';
+
+  @override
+  String get changeFolder => 'Ganti folder';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.',
+      one: '1 file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Tidak semuanya bisa dihapus';
+
+  @override
+  String get historySelect => 'Pilih';
+
+  @override
+  String get historyFinished => 'Selesai';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Halaman $page dari $total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count judul dihapus';
+  }
+
+  @override
+  String get historyDeselectAll => 'Batal pilih semua';
+
+  @override
+  String get downloadPauseAll => 'Jeda semua';
+
+  @override
+  String get downloadResumeAll => 'Lanjutkan semua';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done dari $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'Tidak ada internet, akan dilanjutkan';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count halaman',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pillVibrate => 'Getar saat disentuh';
+
+  @override
+  String get pillVibrateSubtitle => 'Getaran ringan saat memakai bilah';
+
+  @override
+  String get changeContentMode => 'Ganti mode konten';
 }

@@ -1333,6 +1333,32 @@ class AppLocalizationsEs extends AppLocalizations {
       'Falló la descarga del shader — revisa la red';
 
   @override
+  String get animeUpscale => 'Escalador de anime';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Escala el anime al menos a 1440p, o a la resolución de tu pantalla si es mayor';
+
+  @override
+  String get animeSharpen => 'Realce de líneas de anime';
+
+  @override
+  String get animeSharpenDescription =>
+      'Restaura y realza las líneas del anime';
+
+  @override
+  String get animeSharpenMode => 'Nivel de nitidez';
+
+  @override
+  String get animeSharpenPerformance => 'Rendimiento';
+
+  @override
+  String get animeSharpenBalanced => 'Equilibrado';
+
+  @override
+  String get animeSharpenQuality => 'Calidad';
+
+  @override
   String get anime4kEnhancement => 'Mejora Anime4K';
 
   @override
@@ -1610,11 +1636,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get animationStyle => 'Estilo de animación';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'Desactiva Material You para elegir un color tú';
 
   @override
   String get downloadsZangetsu => 'Descargas › Zangetsu';
+
+  @override
+  String get insideTheApp => 'Dentro de la app';
 
   @override
   String get removableDrive => 'Unidad extraíble';
@@ -3009,9 +3044,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Abrir en el navegador';
-
-  @override
   String get markAsRead => 'Mark as read';
 
   @override
@@ -3275,7 +3307,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get relations => 'Relaciones';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Resumen';
 
   @override
   String get director => 'Director';
@@ -3302,6 +3334,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return 'Se han marcado $count episodios como vistos';
   }
+
+  @override
+  String get openInBrowser => 'Abrir en el navegador';
 
   @override
   String get openInBrowserSubtitle =>
@@ -5453,7 +5488,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Browse from AniList and TMDB, play from your sources';
 
   @override
-  String get metadata => 'Metadata';
+  String get metadata => 'Metadatos';
 
   @override
   String get metadataSubtitle => 'Covers, titles and descriptions';
@@ -6347,6 +6382,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsPosterLabels => 'Etiquetas del póster';
 
   @override
+  String get settingsPosterBadgeStyle => 'Estilo de etiquetas';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Colores del póster';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Clásico';
+
+  @override
+  String get settingsPosterBadgeTintedDescription =>
+      'Como en «Seguir viendo»: colorea las etiquetas y su fondo con tonos de cada póster';
+
+  @override
+  String get settingsPosterBadgeClassicDescription =>
+      'Etiquetas oscuras neutras';
+
+  @override
   String get settingsPosterAudioLabel => 'Etiqueta de subtítulos y doblaje';
 
   @override
@@ -6522,6 +6574,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'URL del script (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Seleccionar extractor';
 
   @override
@@ -6667,6 +6722,29 @@ class AppLocalizationsEs extends AppLocalizations {
   String get playerGlassBlur => 'Desenfoque del cristal';
 
   @override
+  String get playerRespectNotch => 'Respetar el recorte de pantalla';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Mantén los controles del reproductor alejados de la muesca de la cámara en horizontal';
+
+  @override
+  String get playerSheetSide => 'Posición del menú';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Dónde se abren los menús del reproductor en horizontal. En vertical siempre abajo.';
+
+  @override
+  String get sheetSideBottom => 'Abajo';
+
+  @override
+  String get sheetSideLeft => 'Izquierda';
+
+  @override
+  String get sheetSideRight => 'Derecha';
+
+  @override
   String get playerGlassBlurHelp => 'Se aplica a Nuvio Larp.';
 
   @override
@@ -6681,4 +6759,842 @@ class AppLocalizationsEs extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'E$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Actualizaciones de descargas en vivo';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Muestra el progreso de las descargas activas en las superficies del sistema Android compatibles.';
+
+  @override
+  String get downloadLiveUpdatesSettings =>
+      'Ajustes de actualizaciones en vivo del sistema';
+
+  @override
+  String get playerTorrentFindingPeers => 'Buscando pares…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Almacenando $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Iniciando…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Los torrents solo funcionan con Wi-Fi. Activa los datos móviles para torrents en Ajustes › Torrents.';
+
+  @override
+  String get playerTorrentFailed =>
+      'No se pudo reproducir este torrent: no hay pares o se agotó el tiempo. Prueba otra fuente.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
+
+  @override
+  String get torboxConnectedInstant => 'Conectado · Instantáneo';
+
+  @override
+  String get torboxAccount => 'Cuenta';
+
+  @override
+  String get torboxSignIn => 'Iniciar sesión con TorBox';
+
+  @override
+  String get torboxEnterKey => 'Introducir clave de API';
+
+  @override
+  String get torboxTestConnection => 'Probar conexión';
+
+  @override
+  String get torboxInstantPlayback => 'Reproducción instantánea';
+
+  @override
+  String get torboxEnable => 'Activar TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p => 'Excluir transmisiones P2P sin caché';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'Oculta los torrents salvo que TorBox confirme que están en caché. Los enlaces directos siguen disponibles.';
+
+  @override
+  String get torboxPrepareLinks => 'Preparar los mejores enlaces';
+
+  @override
+  String get torboxPlanFree => 'Gratis';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox rechazó la clave de API. Compruébala o vuelve a conectar.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'No se pudo conectar con TorBox. Inténtalo de nuevo.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Abre este enlace en este u otro dispositivo e introduce el código de abajo.';
+
+  @override
+  String get torboxCopyLink => 'Copiar enlace';
+
+  @override
+  String get torboxLinkCopied => 'Enlace copiado';
+
+  @override
+  String get torboxDeviceWaiting => 'Esperando la aprobación de TorBox…';
+
+  @override
+  String get torboxDeviceExpired =>
+      'El código caducó. Vuelve a iniciar sesión.';
+
+  @override
+  String get torboxChecking => 'Comprobando la caché de TorBox…';
+
+  @override
+  String get torboxCached => 'EN CACHÉ';
+
+  @override
+  String get torboxUncached => 'SIN CACHÉ';
+
+  @override
+  String get torboxUnknown => 'DESCONOCIDO';
+
+  @override
+  String get torboxLinkNotCached =>
+      'Esta transmisión ya no está en la caché de TorBox.';
+
+  @override
+  String get torboxStreamFilters => 'Filtros de transmisiones';
+
+  @override
+  String get torboxMinQuality => 'Calidad mínima';
+
+  @override
+  String get torboxMaxResults => 'Máximo de resultados por complemento';
+
+  @override
+  String get torboxUnlimited => 'Sin límite';
+
+  @override
+  String get torboxLargestFirst => 'Mayor tamaño primero';
+
+  @override
+  String get torboxSmallestFirst => 'Menor tamaño primero';
+
+  @override
+  String get torboxCodec => 'Códec de vídeo';
+
+  @override
+  String get torboxFilterExclude => 'Excluir';
+
+  @override
+  String get torboxFilterPrefer => 'Priorizar';
+
+  @override
+  String get torboxFilterOnly => 'Solo';
+
+  @override
+  String get torboxFormatting => 'Formato';
+
+  @override
+  String get torboxNameTemplate => 'Plantilla de nombre';
+
+  @override
+  String get torboxDescriptionTemplate => 'Plantilla de descripción';
+
+  @override
+  String get torboxResetFormatting => 'Restablecer formato';
+
+  @override
+  String get torboxFormattingReset => 'Formato restablecido';
+
+  @override
+  String get torboxLivePreview => 'Vista previa en directo';
+
+  @override
+  String get torboxCompactPreset => 'Compacta';
+
+  @override
+  String get torboxDetailedPreset => 'Detallada';
+
+  @override
+  String get torboxDefaultPreview => 'Usa el texto original del complemento';
+
+  @override
+  String get serverFailToast => 'Aviso cuando falla un servidor';
+
+  @override
+  String get serverFailToastDescription =>
+      'Muestra un mensaje breve cuando un servidor falla y el reproductor cambia a otro';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Esa fuente no arrancó. Probando $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Ese servidor no respondió. Probando $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother => 'Esa fuente falló. Probando otra';
+
+  @override
+  String get anotherServer => 'otro servidor';
+
+  @override
+  String get playerCardFinding => 'Buscando fuentes…';
+
+  @override
+  String get playerCardStarting => 'Iniciando la transmisión…';
+
+  @override
+  String playerCardResuming(String time) {
+    return 'Reanudando desde $time';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Episodio $number';
+  }
+
+  @override
+  String get srcUpdates => 'Actualizaciones';
+
+  @override
+  String get srcUpdateAll => 'Actualizar todo';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Actualizar todo $count';
+  }
+
+  @override
+  String get srcOneSource => '1 fuente';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fuentes actualizadas',
+      one: '$count fuente actualizada',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count no se pudieron actualizar';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Aún no hay fuentes';
+
+  @override
+  String get srcNoAddonsYet => 'Aún no hay complementos';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count complementos',
+      one: '$count complemento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return 'Quedan $count';
+  }
+
+  @override
+  String get srcWaiting => 'En espera';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at de $total';
+  }
+
+  @override
+  String get srcGroupReading => 'Manga y novelas';
+
+  @override
+  String get srcGroupUniversal => 'Universal';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return 'No se pudo actualizar $name: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Todo está actualizado';
+
+  @override
+  String get srcSearchExtensions => 'Buscar extensiones';
+
+  @override
+  String get srcMultiLanguage => 'Multilingüe';
+
+  @override
+  String get srcOther => 'Otros';
+
+  @override
+  String get srcObsolete => 'Obsoleta';
+
+  @override
+  String get srcDown => 'Caída';
+
+  @override
+  String get srcTurnOn => 'Activar';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Desinstalar (quita $count fuentes)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return 'Ninguna fuente instalada coincide con \"$query\".';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed de $total instaladas';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'No hay fuentes instaladas ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'No se han añadido repos ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'En este dispositivo';
+
+  @override
+  String get srcLocked => 'Este perfil usa las fuentes del perfil principal.';
+
+  @override
+  String get srcLockedHint =>
+      'Desactiva \"Use primary sources\" al editar el perfil para tener las tuyas.';
+
+  @override
+  String get srcHide => 'Ocultar';
+
+  @override
+  String get srcLatinSpanish => 'Español latino';
+
+  @override
+  String get srcMovies => 'Películas';
+
+  @override
+  String get srcSeries => 'Series';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Dibujos animados';
+
+  @override
+  String get srcAsianDrama => 'Dramas asiáticos';
+
+  @override
+  String get srcLiveTv => 'TV en vivo';
+
+  @override
+  String get srcDocumentary => 'Documentales';
+
+  @override
+  String get srcAddMangayomiRepo => 'Añadir repo de Mangayomi';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Aún no hay repos de Mangayomi.\nToca \"$button\" para añadir uno.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Aún no hay repos de novelas.\nToca \"$button\" para añadir uno.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fuentes añadidas',
+      one: '$count fuente añadida',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'Usa un enlace que empiece por https://';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'El enlace debe terminar en $file';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'El enlace debe terminar en $file o $other';
+  }
+
+  @override
+  String get srcHaveRepo => 'Ya tienes este repo.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'No se pudo añadir este repo: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Añadir repo ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Enlace del repo';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return 'Pega el enlace que termina en $file';
+  }
+
+  @override
+  String get srcSettingsLoadFailed =>
+      'No se pudieron cargar los ajustes de la fuente';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'No se pudieron cargar los ajustes:\n$error';
+  }
+
+  @override
+  String get srcDeepTest => 'Prueba completa (abre un título de cada fuente)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Probando $count fuentes…',
+      one: 'Probando $count fuente…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Prueba completa de $count fuentes…',
+      one: 'Prueba completa de $count fuente…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$working de $done devolvieron resultados.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count no abrieron nada reproducible.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Las ámbar respondieron, pero quizá no den nada; solo las rojas se consideran caídas.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count para reproducir';
+  }
+
+  @override
+  String get srcOpensNothing => 'abre, pero no hay nada que reproducir';
+
+  @override
+  String get srcCantOpen => 'no abre los títulos';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name se quitó de la búsqueda';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Sin vídeo · $count títulos';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count resultados',
+      one: '$count resultado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Falló la solicitud del complemento';
+
+  @override
+  String get stremioInstalled => 'Complemento instalado';
+
+  @override
+  String get stremioUpdated => 'Complemento actualizado';
+
+  @override
+  String get stremioRemoved => 'Complemento quitado';
+
+  @override
+  String get stremioEnabled => 'Complemento activado';
+
+  @override
+  String get stremioDisabled => 'Complemento desactivado';
+
+  @override
+  String get stremioMoved => 'Complemento movido';
+
+  @override
+  String stremioUpdateName(String name) {
+    return 'Actualizar $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'URL del complemento configurado';
+
+  @override
+  String get stremioPasteUrl =>
+      'Pega la URL de la página de ajustes del complemento';
+
+  @override
+  String get stremioRemoveQuestion => '¿Quitar complemento?';
+
+  @override
+  String get stremioNoSettings => 'Este complemento no tiene página de ajustes';
+
+  @override
+  String get stremioSettingsFailed => 'No se pudo abrir la página de ajustes';
+
+  @override
+  String get stremioTitle => 'Complementos de Stremio';
+
+  @override
+  String get stremioCatalogues => 'Catálogos';
+
+  @override
+  String get stremioStreams => 'Transmisiones';
+
+  @override
+  String get stremioSyncPending => 'Sincronización de complementos pendiente';
+
+  @override
+  String get stremioRetrySync => 'Reintentar sincronización';
+
+  @override
+  String get stremioAddons => 'Complementos';
+
+  @override
+  String get stremioActive => 'Activo';
+
+  @override
+  String get stremioOff => 'Desactivado';
+
+  @override
+  String get stremioAdd => 'Añadir complemento';
+
+  @override
+  String get stremioUrl => 'URL del complemento';
+
+  @override
+  String get stremioWait => 'Espera…';
+
+  @override
+  String get stremioInstall => 'Instalar complemento';
+
+  @override
+  String get stremioInstalledAddons => 'Complementos instalados';
+
+  @override
+  String get stremioEmpty => 'Aún no hay complementos. Añade uno para empezar.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Versión $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Subir';
+
+  @override
+  String get stremioMoveDown => 'Bajar';
+
+  @override
+  String get stremioConfigure => 'Configurar complemento';
+
+  @override
+  String get stremioUpdateUrl => 'Actualizar URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recursos',
+      one: '$count recurso',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count catálogos',
+      one: '$count catálogo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Configurable';
+
+  @override
+  String get stremioHomeRows => 'Filas de inicio';
+
+  @override
+  String get stremioHomeRowsHint => 'Oculta filas sin perder los metadatos';
+
+  @override
+  String get stremioRowShown => 'Fila visible en inicio';
+
+  @override
+  String get stremioRowHidden => 'Fila oculta en inicio';
+
+  @override
+  String get stremioFootnote =>
+      'Los complementos aportan catálogos, metadatos, enlaces y subtítulos. Las URL configuradas solo se guardan en este dispositivo.';
+
+  @override
+  String get stremioNoBrowsable => 'Nada que explorar';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — añade un complemento de catálogo para explorar';
+  }
+
+  @override
+  String get srcOthers => 'Otros';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      '¿Ya tienes descargas en este teléfono? Elige su carpeta y aparecerán aquí.';
+
+  @override
+  String get readingFolder => 'Leyendo la carpeta…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Descargas encontradas. Episodios: $episodes · Capítulos: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder =>
+      'No hay descargas de Zangetsu en esta carpeta';
+
+  @override
+  String get couldNotReadFolder =>
+      'No se pudo leer esta carpeta. Vuelve a elegirla.';
+
+  @override
+  String get filesStayAfterUninstall =>
+      'Los archivos se conservan si desinstalas Zangetsu';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Al desinstalar Zangetsu se borran las descargas guardadas aquí.';
+
+  @override
+  String get localTab => 'Local';
+
+  @override
+  String get localVideosTitle => 'Ver los vídeos de este teléfono';
+
+  @override
+  String get localVideosBody =>
+      'Permite el acceso para ver aquí todos los vídeos de tu teléfono. No se sube nada.';
+
+  @override
+  String get localVideosBodyFiles =>
+      'Permite el acceso para ver los vídeos de Fotos o elige una carpeta en Archivos. No se sube nada.';
+
+  @override
+  String get videosInFiles => 'Vídeos en Archivos';
+
+  @override
+  String get photosNotAllowed => 'No se muestran los vídeos de Fotos.';
+
+  @override
+  String get allowAccess => 'Permitir acceso';
+
+  @override
+  String get allowAll => 'Permitir todos';
+
+  @override
+  String get onlyChosenVideos => 'Solo se muestran los vídeos que elegiste.';
+
+  @override
+  String get noVideosOnPhone => 'No se encontraron vídeos en este teléfono';
+
+  @override
+  String get hideFolder => 'Ocultar carpeta';
+
+  @override
+  String get showFolder => 'Mostrar carpeta';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Mostrar carpetas ocultas ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vídeos',
+      one: '1 vídeo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Guardar descargas en';
+
+  @override
+  String get videosMangaAndNovels => 'Vídeos, manga y novelas';
+
+  @override
+  String get mangaAndNovels => 'Manga y novelas';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Si la carpeta ya tiene descargas de Zangetsu, vuelven a aparecer solas.';
+
+  @override
+  String get localVideos => 'Vídeos';
+
+  @override
+  String get sortLargest => 'Más grandes';
+
+  @override
+  String get localMangaBody =>
+      'Elige la carpeta con tu manga: archivos CBZ o ZIP, o carpetas de imágenes. No se sube nada.';
+
+  @override
+  String get localNovelsBody =>
+      'Elige la carpeta con tus libros EPUB. No se sube nada.';
+
+  @override
+  String get noMangaInFolder => 'No hay manga en esta carpeta';
+
+  @override
+  String get noNovelsInFolder => 'No hay libros EPUB en esta carpeta';
+
+  @override
+  String get changeFolder => 'Cambiar carpeta';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Se borrarán $count archivos de tu teléfono. No se puede deshacer.',
+      one: 'Se borrará 1 archivo de tu teléfono. No se puede deshacer.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'No se pudo borrar todo';
+
+  @override
+  String get historySelect => 'Seleccionar';
+
+  @override
+  String get historyFinished => 'Terminado';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Página $page de $total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count títulos eliminados';
+  }
+
+  @override
+  String get historyDeselectAll => 'Deseleccionar todo';
+
+  @override
+  String get downloadPauseAll => 'Pausar todo';
+
+  @override
+  String get downloadResumeAll => 'Reanudar todo';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done de $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'Sin internet, continuará';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count páginas',
+      one: '1 página',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pillVibrate => 'Vibrar al tocar';
+
+  @override
+  String get pillVibrateSubtitle => 'Una vibración ligera al usar la barra';
+
+  @override
+  String get changeContentMode => 'Cambiar el modo de contenido';
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -14,6 +15,8 @@ import 'package:watch_app/core/discord/discord_rpc.dart';
 import 'package:watch_app/core/download/download_prefs.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/search_prefs.dart';
+import 'package:watch_app/core/network/source_proxy.dart';
+import 'package:watch_app/core/privacy/incognito_mode.dart';
 import 'package:watch_app/core/profiles/viewer_profile.dart';
 import 'package:watch_app/core/reading/manga_translation/manga_page_translation_models.dart';
 import 'package:watch_app/core/reading/reader_prefs.dart';
@@ -242,11 +245,17 @@ void main() {
         reason: 'destination: $destination',
       );
     }
-    // Profile and login are two separate rows.
-    expect(find.text('Home'), findsOneWidget);
+    // The profile is the card on top, the login is its own row; both say it.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-page-profiles')),
+        matching: find.text('Home'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Zangetsu account'), findsOneWidget);
-    expect(find.text('Sign in to sync'), findsOneWidget);
-    expect(find.text('Profiles'), findsOneWidget);
+    expect(find.text('Sign in to sync'), findsNWidgets(2));
+    expect(find.text('Switch'), findsNothing, reason: 'only one profile');
     // Notifications is Android-only (its sole entry), so its category is absent
     // on the non-Android test host.
     expect(find.text('Notifications'), findsNothing);
@@ -254,6 +263,42 @@ void main() {
     expect(find.text('Providers'), findsNothing);
     expect(find.text('Storage'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
+  });
+
+  testWidgets('Source proxy can be saved and cleared from Network settings', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final proxy = SourceProxy();
+    GetIt.instance.registerSingleton<SourceProxy>(proxy);
+    await _pumpSettings(tester);
+
+    final privacy = find.text('Privacy & advanced');
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    await tester.pumpAndSettle();
+    final entry = find.text('Source proxy');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SOCKS5'));
+    await tester.enterText(find.byType(TextField).first, 'localhost');
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(proxy.config?.protocol, SourceProxyProtocol.socks5);
+    expect(proxy.config?.endpoint, 'localhost:1080');
+    expect(find.text('localhost:1080'), findsOneWidget);
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    final clear = find.widgetWithText(TextButton, 'Clear');
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(proxy.config, isNull);
   });
 
   testWidgets('Player appearance summary follows the Player UI style', (
@@ -314,11 +359,11 @@ void main() {
   });
 
   testWidgets(
-    'profile row opens the viewer manager, Account row keeps sign-in available',
+    'profile card opens the viewer manager, Account row keeps sign-in available',
     (tester) async {
       await _pumpSettings(tester);
 
-      await tester.tap(find.text('Profiles'));
+      await tester.tap(find.byKey(const ValueKey('settings-page-profiles')));
       await tester.pumpAndSettle();
 
       expect(find.text('Profiles'), findsWidgets);
@@ -351,7 +396,14 @@ void main() {
     });
     await _pumpSettings(tester);
 
-    await tester.tap(find.text('Profiles'));
+    // With a second profile the card can switch right away.
+    await tester.tap(find.text('Switch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leo'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Leo'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-page-profiles')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch profile'));
     await tester.pumpAndSettle();
@@ -578,6 +630,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScaffold), findsOneWidget);
     expect(find.text('Backup & Restore'), findsWidgets);
+  });
+
+  testWidgets('mobile Settings toggles Incognito to the left of Search', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await Hive.openBox(IncognitoMode.boxName, bytes: Uint8List(0));
+      await IncognitoMode.init();
+    });
+    addTearDown(() => Hive.box(IncognitoMode.boxName).close());
+    await _pumpSettings(tester);
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('settings-incognito-button'));
+    final search = find.byKey(const ValueKey('settings-search-button'));
+    expect(tester.getRect(search).left - tester.getRect(toggle).right, 8);
+
+    for (final enabled in [true, false]) {
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(IncognitoMode.on, enabled);
+      expect(
+        find.descendant(
+          of: toggle,
+          matching: find.byIcon(
+            enabled
+                ? Icons.visibility_off_rounded
+                : Icons.visibility_off_outlined,
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets(

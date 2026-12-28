@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
@@ -9,12 +10,16 @@ import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'engine/z_types.dart';
 import '../../core/platform/app_paths.dart';
+import '../../core/locale/locale_controller.dart';
+import '../../l10n/app_localizations_en.dart';
+import '../../l10n/l10n.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/discord/discord_rpc.dart';
+import '../../core/share/local_video_link.dart';
 import '../../core/share/share_link.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/metadata/episode_metadata_service.dart';
@@ -52,6 +57,7 @@ import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../watch_together/model/room_state.dart';
 import 'color_profiles.dart';
+import 'anime_enhance.dart';
 import 'shader_presets.dart';
 import 'subtitle_font_service.dart';
 import 'subtitle_style.dart' show libassOutline;
@@ -73,7 +79,7 @@ import 'player_engine_fallback.dart';
 String? _resolveVideoOutput() => resolveVideoOutput(
   isTv: sl<AppMode>().isTv,
   choice: sl<PlaybackPrefs>().videoOutput,
-  shaderStyle: sl<PlaybackPrefs>().videoShaderStyle,
+  shaderStyle: sl<PlaybackPrefs>().anime4kOn ? 'on' : 'off',
 );
 
 /// The decoder to hand media_kit at VideoController creation — Apple only.
@@ -415,23 +421,23 @@ class PlayerCubit extends Cubit<PlayerState> {
   String _activeCategory;
 
   // Only unused preparation is shared; every session owns and disposes its core.
-  late final ZPlayer player =
-      sl<MpvPlayerPool>().acquire(libass: sl<PlaybackPrefs>().styledSubtitles)
-        // Read the first time the picture is shown, as the old VideoController was.
-        ..applyVideoConfig(
-          () => ZVideoConfig(
-            // Apple only, see [_configHwdec]. Null elsewhere keeps the engine's
-            // own default (and its emulator fallback).
-            hwdec: _configHwdec(),
-            // Creation-time: mpv cannot switch `vo` live. Only gpu-next while
-            // Anime4K is on, see [_resolveVideoOutput].
-            vo: _resolveVideoOutput(),
-            // TV only: cap the output at 720p so a weak GPU is not compositing a
-            // full 1080p/4K texture every frame. Phones keep full resolution.
-            width: sl<AppMode>().isTv ? 1280 : null,
-            height: sl<AppMode>().isTv ? 720 : null,
-          ),
-        );
+  late final ZPlayer
+  player = sl<MpvPlayerPool>().acquire(libass: sl<PlaybackPrefs>().styledSubtitles)
+    // Read the first time the picture is shown, as the old VideoController was.
+    ..applyVideoConfig(
+      () => ZVideoConfig(
+        // Apple only, see [_configHwdec]. Null elsewhere keeps the engine's
+        // own default (and its emulator fallback).
+        hwdec: _configHwdec(),
+        // Creation-time: mpv cannot switch `vo` live. Only gpu-next while
+        // Anime4K is on, see [_resolveVideoOutput].
+        vo: _resolveVideoOutput(),
+        // TV only: cap the output at 720p so a weak GPU is not compositing a
+        // full 1080p/4K texture every frame. Phones keep full resolution.
+        width: sl<AppMode>().isTv ? 1280 : null,
+        height: sl<AppMode>().isTv ? 720 : null,
+      ),
+    );
   final PlayerLifecycleGate _lifecycle = PlayerLifecycleGate();
   Future<void>? _nativeTeardown;
 
@@ -448,6 +454,32 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// shows as a transient toast. Auto-clears after a couple of seconds.
   final ValueNotifier<String?> toast = ValueNotifier<String?>(null);
   Timer? _toastTimer;
+
+  /// Name for the "Trying …" toast: the server's label, else its quality.
+  String _hopName(VideoSource s) {
+    final l = s.label?.trim();
+    if (l != null && l.isNotEmpty) return l;
+    final q = s.quality?.trim();
+    return q != null && q.isNotEmpty ? q : _l10n.anotherServer;
+  }
+
+  /// Translations without a BuildContext: the app's chosen locale, else the
+  /// device's, else English.
+  AppLocalizations get _l10n {
+    try {
+      return lookupAppLocalizations(
+        LocaleController.locale ?? PlatformDispatcher.instance.locale,
+      );
+    } catch (_) {
+      return AppLocalizationsEn();
+    }
+  }
+
+  /// Server-switch messages, shown only when the user turned them on.
+  void _hopToast(String msg) {
+    if (sl<PlaybackPrefs>().serverFailToast) _toast(msg);
+  }
+
   void _toast(String msg, {Duration duration = const Duration(seconds: 2)}) {
     toast.value = msg;
     _toastTimer?.cancel();
@@ -479,6 +511,17 @@ class PlayerCubit extends Cubit<PlayerState> {
   // of the last USER seek, which is a legitimate jump we must not reject.
   Duration _goodPos = Duration.zero;
   int _goodPosMs = 0;
+
+  /// True from the moment we switch episodes until the new file is opened. The old
+  /// video keeps playing while the new one's sources load, and its position
+  /// events must not be saved under (or drive the prefetch of) the new episode.
+  bool _oldFileStillPlaying = false;
+
+  /// False from an episode switch until its own file is open.
+  bool get newFileLoaded => !_oldFileStillPlaying;
+
+  /// Where the file being opened starts, for "Resuming from 12:40".
+  final ValueNotifier<Duration> startingAt = ValueNotifier(Duration.zero);
   int _userSeekMs = 0;
   int _lastResumeSeekMs = 0; // throttle for the resume re-seek (anti-thrash)
   int _lastHistoryMs = 0; // throttle: last wall-clock ms we wrote progress
@@ -929,6 +972,21 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<void> _applyShader(ZMpv p) async {
     try {
       final prefs = sl<PlaybackPrefs>();
+      if (Platform.isAndroid) {
+        await p.setProperty(
+          'glsl-shaders',
+          await AnimeEnhance.mpvValue(
+            prefs,
+            anime: AnimeEnhance.isAnime(
+              malId: malId,
+              scrobbleTitle: scrobbleTitle,
+              sourceId: sourceId,
+            ),
+          ),
+        );
+        await _applyRenderQuality(p, on: false, high: false);
+        return;
+      }
       final style = prefs.videoShaderStyle;
       final tier = prefs.videoShaderTier;
       await p.setProperty(
@@ -958,6 +1016,12 @@ class PlayerCubit extends Cubit<PlayerState> {
     ).entries) {
       await p.setProperty(entry.key, entry.value);
     }
+  }
+
+  /// Re-apply Anime4K after its switches changed.
+  Future<void> refreshShaders() async {
+    final p = player.mpv;
+    if (p != null) await _applyShader(p);
   }
 
   /// Change the Anime4K style (off/a/b/c) live and persist it. Note: the
@@ -1042,6 +1106,19 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// style picker) can actually resolve them. Best-effort, never throws.
   Future<void> _setupSubtitleFonts(ZMpv p) async {
     try {
+      final path = await subtitleFontsDir();
+      if (path == null) return;
+      // 'auto' → on Android (no fontconfig) libass uses the embedded provider,
+      // which scans sub-fonts-dir; the family name in sub-font then matches.
+      await p.setProperty('sub-fonts-dir', path);
+      await p.setProperty('sub-font-provider', 'auto');
+    } catch (_) {}
+  }
+
+  /// The on-disk folder libass reads subtitle fonts from; the bundled fonts are
+  /// copied into it once. Null when it can't be prepared. Never throws.
+  static Future<String?> subtitleFontsDir() async {
+    try {
       final dir = await writableAppSubdir('sub_fonts');
       if (!_subFontsExtracted) {
         // Only Inter (UI) + Noto Sans (libass fallback) ship in the APK; the
@@ -1066,11 +1143,10 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (sel.isNotEmpty) unawaited(SubtitleFontService.instance.ensure(sel));
         _subFontsExtracted = true;
       }
-      // 'auto' → on Android (no fontconfig) libass uses the embedded provider,
-      // which scans sub-fonts-dir; the family name in sub-font then matches.
-      await p.setProperty('sub-fonts-dir', dir.path);
-      await p.setProperty('sub-font-provider', 'auto');
-    } catch (_) {}
+      return dir.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   void init(int index) {
@@ -1119,6 +1195,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     );
     _subs.add(
       player.stream.position.listen((p) {
+        if (_oldFileStillPlaying) return;
         final jumped = (p - _lastPos).abs() > const Duration(seconds: 3);
         _lastPos = p;
         // Keep the resume target as a FLOOR for re-opens until we're safely past
@@ -2100,6 +2177,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     // auto-download at most once per episode.
     final titleForSub = showTitle ?? scrobbleTitle;
     if (!_autoSubDlTried &&
+        !LocalVideoLink.isLocal(sourceId) &&
         sl<PlaybackPrefs>().autoDownloadSubtitles &&
         (imdbId?.isNotEmpty == true ||
             tmdbId != null ||
@@ -2214,7 +2292,17 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _persist(flush: true);
     // Only drop the pending resume when actually switching episodes — a
     // same-episode re-open (recovery/failover) must keep targeting it.
-    if (index != state.currentIndex) _pendingResume = Duration.zero;
+    if (index != state.currentIndex) {
+      _pendingResume = Duration.zero;
+      // The old episode was just saved above. From here until the new file opens,
+      // positions still arriving belong to the old one: without this the new
+      // episode got the old position as its resume mark and started there.
+      _oldFileStillPlaying = true;
+      startingAt.value = Duration.zero;
+      _lastPos = Duration.zero;
+      _goodPos = Duration.zero;
+      _goodPosMs = 0;
+    }
     _tried.clear();
     _sourceHops = 0;
     _recovering = false;
@@ -2997,6 +3085,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (forceInitialResume && initialResume > Duration.zero) {
       resumeAt = initialResume;
     }
+    final initialBefore = initialResume;
     forceInitialResume = false;
     initialResume = Duration.zero;
     // A fresh resume-open (no explicit seekTo) arms the pending-resume target so
@@ -3011,6 +3100,16 @@ class PlayerCubit extends Cubit<PlayerState> {
     // resume until we've actually reached it; otherwise honor seekTo / the mark.
     final base = (seekTo != null && seekTo > Duration.zero) ? seekTo : resumeAt;
     final start = _pendingResume > base ? _pendingResume : base;
+    startingAt.value = start;
+    // Where a video starts has been reported wrong more than once; this is the one line that
+    // says why (mark = what was saved for this episode, card = the Continue Watching fallback).
+    AppLogger.instance.log(
+      '[resume] open ep=${currentEpisode.id} auto=$autoResume '
+      'mark=${mark == null ? 'none' : '${mark.position.inSeconds}s/${mark.duration.inSeconds}s'
+                '${mark.finished ? ' finished' : ''}'} '
+      'card=${initialBefore.inSeconds}s seekTo=${seekTo?.inSeconds} '
+      'pending=${_pendingResume.inSeconds}s -> start=${start.inSeconds}s',
+    );
     // Ensure mpv tuning (incl. the HLS fake-extension relaxation) is applied
     // before opening — otherwise the first file opens without it (black screen
     // on AnimeSalt/AnimixStream-style streams).
@@ -3126,6 +3225,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (invalidatesSoftwareRetry) _recovering = false;
       }
       await player.open(Media(playUrl, httpHeaders: s.headers));
+      if (g == _gen) _oldFileStillPlaying = false; // the new file is loaded now
       if (g == _gen && !isClosed) {
         _simklOpening = false;
         _syncSimkl();
@@ -3376,7 +3476,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       // Say so, the same way a stall failover already does. Silence here
       // looked identical to a frozen screen at the exact moment the player
       // was working hardest.
-      _toast("That one didn't cut. Trying another source.");
+      _hopToast(_l10n.serverNotStartedTrying(_hopName(next)));
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality(); // honor the quality pref on the fallback source too
     } else if (!await _tryNextSource()) {
@@ -3469,7 +3569,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _cancelProgressive();
     _sourceHops++;
     resolver.markSourceUnplayable(epUrl, winner, category: _activeCategory);
-    _toast('That one didn\'t cut. Trying another source.');
+    _hopToast(_l10n.serverFailedTryingAnother);
     try {
       final resolved = await _resolveNoted(epUrl);
       if (gen != _gen) return true; // superseded; leaving is not a dead end
@@ -3624,7 +3724,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       preferQuality: _preferredQuality(),
     );
     if (next != null) {
-      _toast('Switching server…');
+      _hopToast(_l10n.serverNoReplyTrying(_hopName(next)));
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality();
     } else {
@@ -4007,6 +4107,22 @@ class PlayerCubit extends Cubit<PlayerState> {
     final p = player.mpv;
     if (p == null) return;
     final prefs = sl<PlaybackPrefs>();
+    // Each property is set independently so a single rejected value can't abort
+    // the rest (the old single try/catch did).
+    for (final e in mpvSubtitleStyle(prefs).entries) {
+      try {
+        await p.setProperty(e.key, e.value);
+      } catch (_) {}
+    }
+    // media_kit renders text subtitles via a Flutter overlay (not libass), so
+    // the above mpv props are ignored in practice — the real styling is the
+    // Video's SubtitleViewConfiguration. Bump so the player screen rebuilds it.
+    subtitleStyleRev.value++;
+  }
+
+  /// The mpv subtitle properties for the saved style: used by the Flutter mpv player
+  /// and handed to the native mpv screen, so both style libass the same way.
+  static Map<String, String> mpvSubtitleStyle(PlaybackPrefs prefs) {
     // Text colour: prefer the new hex pref (#RRGGBBAA → mpv #AARRGGBB), else
     // fall back to the legacy white/yellow token.
     final color =
@@ -4018,55 +4134,31 @@ class PlayerCubit extends Cubit<PlayerState> {
     final back = bgOpacity > 0
         ? '#${_alphaHex(bgOpacity)}000000'
         : (prefs.subtitleBackground ? '#A0000000' : '#00000000');
-    // Each property is set independently so a single rejected value can't abort
-    // the rest (the old single try/catch did).
-    Future<void> set(String k, String v) async {
-      try {
-        await p.setProperty(k, v);
-      } catch (_) {}
-    }
-
-    // ASS/SSA subtitles carry their OWN embedded styling. With libass ON
-    // (styled subtitles) keep it faithful — 'no' preserves signs/karaoke/
-    // positions, which is the whole point; the style sheet then governs only
-    // plain srt/vtt. With libass OFF this value is inert (a Flutter overlay
-    // renders text), but 'force' stays the sensible default there.
-    await set(
-      'sub-ass-override',
-      sl<PlaybackPrefs>().styledSubtitles ? 'no' : 'force',
-    );
-    await set('sub-scale', prefs.subtitleScale.toString());
-    if (prefs.subtitleFont.isNotEmpty) {
-      await set('sub-font', prefs.subtitleFont);
-    }
-    await set('sub-color', color);
-    await set('sub-back-color', back);
-    // Outline preset → libass. This used to be a hardcoded border size, so
-    // every preset (glow, bold, drop shadow…) drew the same thin black edge
-    // and only the Flutter overlay ever honoured the choice — the preview
-    // promised a look libass never delivered.
-    //
     // libass has no "glow": a glow IS a coloured border with the blur turned
-    // up, which is what `sub-blur` does. The numbers mirror
-    // [buildSubtitleShadows] so both renderers land in the same place.
+    // up, which is what `sub-blur` does.
     final o = libassOutline(
       prefs.subtitleOutlineType,
       prefs.subtitleOutlineWidth,
     );
     final outlineColor =
         _mpvColor(prefs.subtitleOutlineColorHex) ?? '#FF000000';
-    await set('sub-border-color', outlineColor);
-    await set('sub-border-size', o.border.toStringAsFixed(1));
-    await set('sub-blur', o.blur.toStringAsFixed(1));
-    await set('sub-shadow-offset', o.shadow.toStringAsFixed(1));
-    // Shadows follow the outline colour, so a drop shadow reads as the user's
-    // choice rather than a second, always-black effect.
-    await set('sub-shadow-color', outlineColor);
-    await set('sub-pos', prefs.subtitlePosition.toString());
-    // media_kit renders text subtitles via a Flutter overlay (not libass), so
-    // the above mpv props are ignored in practice — the real styling is the
-    // Video's SubtitleViewConfiguration. Bump so the player screen rebuilds it.
-    subtitleStyleRev.value++;
+    return {
+      // ASS/SSA carry their own styling: 'no' keeps signs/karaoke faithful when
+      // libass is on; 'force' is the sensible default when it is off.
+      'sub-ass-override': prefs.styledSubtitles ? 'no' : 'force',
+      'sub-scale': prefs.subtitleScale.toString(),
+      if (prefs.subtitleFont.isNotEmpty) 'sub-font': prefs.subtitleFont,
+      'sub-color': color,
+      'sub-back-color': back,
+      'sub-border-color': outlineColor,
+      'sub-border-size': o.border.toStringAsFixed(1),
+      'sub-blur': o.blur.toStringAsFixed(1),
+      'sub-shadow-offset': o.shadow.toStringAsFixed(1),
+      // Shadows follow the outline colour, so a drop shadow reads as the
+      // user's choice rather than a second, always-black effect.
+      'sub-shadow-color': outlineColor,
+      'sub-pos': prefs.subtitlePosition.toString(),
+    };
   }
 
   /// Convert a `#RRGGBBAA` (or `#RRGGBB`) hex string into mpv's alpha-first
@@ -4127,6 +4219,7 @@ class PlayerCubit extends Cubit<PlayerState> {
 
   Future<void> _persist({bool flush = false}) async {
     if (peek) return; // just looking — leave saved progress alone
+    if (_oldFileStillPlaying) return; // that position is the previous episode's
     // Nothing watched yet — don't overwrite a real mark with position 0.
     if (_lastPos <= Duration.zero) return;
     // Ignore a clearly bogus position (mpv occasionally emits a spurious huge
@@ -4282,6 +4375,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (discordTitle == null ||
         discordTitle.isEmpty ||
         _lastDur <= Duration.zero ||
+        LocalVideoLink.isLocal(sourceId) ||
         !sl.isRegistered<DiscordRpc>()) {
       return;
     }

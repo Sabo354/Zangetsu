@@ -40,6 +40,11 @@ Novel read-aloud
     Sam (Accenture non-binary voice), Apache-2.0
   espeak-ng data shipped with each voice, GPL-3.0
 
+Rubik (The Rubik Project Authors), SIL Open Font License 1.1
+  https://github.com/googlefonts/rubik
+  Bundled at one fixed weight (assets/fonts/Rubik-SemiBold.ttf) for the
+  episode card. License: https://openfontlicense.org
+
 Android video engine
   spyou_mpv (Krishna Vishwakarma), GPL-3.0
   https://github.com/Spyou/Spyou-MPV
@@ -190,6 +195,11 @@ Lucide dock icons
   Licenses: ISC (Lucide) and MIT (Feather-derived icons).
   Full notices: assets/icons/lucide/LICENSE
 
+socks_socket
+  https://pub.dev/packages/socks_socket
+  MIT license. Used for optional SOCKS5 connections for Dart source requests.
+  Full license: assets/licenses/socks_socket.txt
+
 Local Authentication (Flutter)
   https://pub.dev/packages/local_auth
   License: BSD-3-Clause
@@ -201,3 +211,15 @@ Connected services logos
   MangaBaka site icon: https://mangabaka.org/images/maomao/96x96.png
   Discord symbol: https://discord.com/branding
   The marks belong to their respective owners and identify integrations.
+
+Source provider logos (Sources tab and Providers page)
+  From each project's GitHub profile picture, background removed:
+  recloudstream, mihonapp, LNReader, NuvioMedia, mangayomi-forked.
+  Aniyomi: launcher icon from https://github.com/aniyomiorg/aniyomi
+  The marks belong to their respective owners and identify integrations.
+
+TorBox Instant architecture reference
+------------------------------------
+The separation of availability checks, file selection, link preparation, and
+playback resolution was modeled on NuvioMobile's debrid feature
+(https://github.com/NuvioMedia/NuvioMobile). The Dart implementation is original.

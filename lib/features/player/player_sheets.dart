@@ -306,7 +306,7 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
                 icon: Icons.language_rounded,
                 active: false,
                 onTap: () async {
-                  final picked = await showSubtitleLanguagePicker(
+                  final picked = await showPlayerSubtitleLanguagePicker(
                     context,
                     sl<PlaybackPrefs>().subtitlePreference,
                   );
@@ -434,9 +434,17 @@ class _OnlineSubtitleSheet extends StatefulWidget {
     this.initialLanguage = '',
     this.imdbId,
     this.tmdbId,
+    this.isTv = false,
+    this.season,
+    this.episode,
   });
   final String initialQuery;
   final Future<void> Function(String localPath) onApply;
+
+  /// A series episode: the search then asks for this season/episode only.
+  final bool isTv;
+  final int? season;
+  final int? episode;
 
   /// ISO-639-1 code pre-selected in the language picker ('' = any language).
   final String initialLanguage;
@@ -459,10 +467,22 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
   /// ISO-639-1 code for the selected search language, or '' = any language.
   late String _selectedLang = widget.initialLanguage;
 
-  bool _searching = false;
+  /// Each source is its own tab with its own search. OpenSubtitles first when
+  /// the user has a key for it; SubDL works out of the box.
+  late SubtitleSource _tab =
+      sl<PlaybackPrefs>().subtitleApiKey.trim().isNotEmpty
+      ? SubtitleSource.openSubtitles
+      : SubtitleSource.subDl;
+
+  /// Results and errors per tab for the current title + language, so flipping
+  /// between tabs doesn't search again.
+  final _results = <SubtitleSource, List<SubtitleSearchResult>>{};
+  final _errors = <SubtitleSource, String>{};
+  final _loading = <SubtitleSource>{};
   bool _downloading = false;
-  String? _error;
-  List<SubtitleSearchResult> _results = const [];
+
+  /// Bumped when the title or language changes, so an older search is ignored.
+  int _gen = 0;
 
   @override
   void initState() {
@@ -478,35 +498,55 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
     super.dispose();
   }
 
+  /// Title/language changed: forget everything and search the open tab.
+  void _newSearch() {
+    _gen++;
+    _results.clear();
+    _errors.clear();
+    _loading.clear();
+    _search();
+  }
+
+  /// Searches the open tab (once per title + language).
   Future<void> _search() async {
     final q = _query.text.trim();
-    if (q.isEmpty || _searching) return;
+    if (q.isEmpty) return;
     FocusScope.of(context).unfocus();
+    final tab = _tab;
+    if (_results.containsKey(tab) || _loading.contains(tab)) {
+      setState(() {});
+      return;
+    }
+    final gen = _gen;
+    // The title is as it came with the episode: its ids and season/episode are
+    // exact. Once the user types a different title they no longer apply.
+    final asOpened = q == widget.initialQuery.trim();
     setState(() {
-      _searching = true;
-      _error = null;
-      _results = const [];
+      _loading.add(tab);
+      _errors.remove(tab);
     });
     try {
-      final results = await _service.search(
+      final found = await _service.search(
         q,
-        language: _selectedLang.isEmpty ? '' : _selectedLang,
-        imdbId: widget.imdbId,
-        tmdbId: widget.tmdbId,
+        language: _selectedLang,
+        imdbId: asOpened ? widget.imdbId : null,
+        tmdbId: asOpened ? widget.tmdbId : null,
+        isTv: asOpened && widget.isTv,
+        season: asOpened ? widget.season : null,
+        episode: asOpened ? widget.episode : null,
+        sources: {tab},
       );
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
-        _results = results;
-        _searching = false;
-        if (results.isEmpty) {
-          _error = context.l10n.noSubtitlesFoundFor(q);
-        }
+        _loading.remove(tab);
+        _results[tab] = found;
+        if (found.isEmpty) _errors[tab] = context.l10n.noSubtitlesFoundFor(q);
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
-        _searching = false;
-        _error = e is SubtitleSearchException
+        _loading.remove(tab);
+        _errors[tab] = e is SubtitleSearchException
             ? e.message
             : context.l10n.searchFailedWithError('$e');
       });
@@ -515,10 +555,7 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
 
   Future<void> _pick(SubtitleSearchResult r) async {
     if (_downloading) return;
-    setState(() {
-      _downloading = true;
-      _error = null;
-    });
+    setState(() => _downloading = true);
     try {
       final path = await _service.download(r);
       if (!mounted) return;
@@ -528,110 +565,157 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _error = e is SubtitleSearchException
+        _errors[_tab] = e is SubtitleSearchException
             ? e.message
             : context.l10n.downloadFailedWithError('$e');
       });
     }
   }
 
+  String get _langName {
+    if (_selectedLang.isEmpty) return context.l10n.any;
+    for (final l in kSubtitleLanguages) {
+      if (l.iso1 == _selectedLang) return l.name;
+    }
+    return _selectedLang.toUpperCase();
+  }
+
+  /// "Season 2 · Episode 5" for an episode search that is still as opened.
+  String? get _context {
+    final asOpened = _query.text.trim() == widget.initialQuery.trim();
+    if (!asOpened || !widget.isTv) return null;
+    final parts = <String>[
+      if (widget.season != null) 'Season ${widget.season}',
+      if (widget.episode != null) 'Episode ${widget.episode}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.of(context).size.height;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final ctx = _context;
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 0, 12, 10 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(context.l10n.searchSubtitlesOnline, style: _sheetHeading),
+                if (ctx != null) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    ctx,
+                    style: AppText.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          // One tab per source, underlined.
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 10),
-            width: 36,
-            height: 4,
             decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(2),
+              border: Border(
+                bottom: BorderSide(
+                  color: AppColors.textSecondary.withValues(alpha: 0.25),
+                ),
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: Text(
-              context.l10n.searchSubtitlesOnline,
-              style: AppText.headline,
-            ),
-          ),
-          // Language picker — defaults to the user's preferred subtitle
-          // language (when set in Settings) and lets the user change it
-          // per-search without leaving the sheet.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
             child: Row(
               children: [
-                Text(
-                  context.l10n.language,
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
+                Expanded(
+                  child: _tabButton(
+                    'OpenSubtitles',
+                    SubtitleSource.openSubtitles,
                   ),
                 ),
-                const SizedBox(width: 8),
-                DropdownButton<String>(
-                  value: _selectedLang.isEmpty ? '' : _selectedLang,
-                  dropdownColor: AppColors.surface2,
-                  style: AppText.body.copyWith(color: AppColors.textPrimary),
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(
-                        context.l10n.any,
-                        style: AppText.body.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
+                Expanded(child: _tabButton('SubDL', SubtitleSource.subDl)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // The title box: filled, one line, search on submit or the arrow.
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface2.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            padding: const EdgeInsets.only(left: 18, right: 5),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _query,
+                    autofocus: widget.initialQuery.trim().isEmpty,
+                    textInputAction: TextInputAction.search,
+                    cursorColor: AppColors.accent,
+                    style: AppText.body.copyWith(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: context.l10n.movieOrShowTitle,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    for (final lang in kSubtitleLanguages)
-                      DropdownMenuItem(
-                        value: lang.iso1,
-                        child: Text(
-                          lang.name,
-                          style: AppText.body.copyWith(
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setState(() => _selectedLang = v);
-                  },
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _newSearch(),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: _newSearch,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 20,
+                      color: Color(0xFF1D1C17),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: TextField(
-              controller: _query,
-              autofocus: widget.initialQuery.trim().isEmpty,
-              textInputAction: TextInputAction.search,
-              cursorColor: AppColors.accent,
-              style: AppText.body.copyWith(color: AppColors.textPrimary),
-              decoration: InputDecoration(
-                hintText: context.l10n.movieOrShowTitle,
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                  tooltip: context.l10n.search,
-                  onPressed: _search,
-                ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              IntrinsicWidth(
+                child: SizedBox(height: 34, child: _languageChip()),
               ),
-              onSubmitted: (_) => _search(),
-            ),
+              const Spacer(),
+              if (_results[_tab] != null && !_loading.contains(_tab))
+                Text(
+                  '${_results[_tab]!.length} results',
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: h * 0.42),
+            constraints: BoxConstraints(maxHeight: h * 0.46),
             child: _body(),
           ),
         ],
@@ -639,31 +723,147 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
     );
   }
 
+  Widget _tabButton(String label, SubtitleSource source) {
+    final selected = _tab == source;
+    return InkWell(
+      onTap: () {
+        if (_tab == source) return;
+        setState(() => _tab = source);
+        _search(); // cached per tab, so this only searches the first time
+      },
+      child: Container(
+        height: 42,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 2,
+              color: selected ? AppColors.accent : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppText.body.copyWith(
+            color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip({required Widget child, required VoidCallback onTap}) {
+    return Material(
+      color: AppColors.surface2.withValues(alpha: 0.7),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
+  Widget _languageChip() {
+    return PopupMenuButton<String>(
+      color: AppColors.surface2,
+      tooltip: context.l10n.language,
+      onSelected: (v) {
+        if (v == _selectedLang) return;
+        setState(() => _selectedLang = v);
+        _newSearch(); // a new language is a new search
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: '',
+          child: Text(
+            context.l10n.any,
+            style: AppText.body.copyWith(color: AppColors.textPrimary),
+          ),
+        ),
+        for (final lang in kSubtitleLanguages)
+          PopupMenuItem(
+            value: lang.iso1,
+            child: Text(
+              lang.name,
+              style: AppText.body.copyWith(color: AppColors.textPrimary),
+            ),
+          ),
+      ],
+      child: IgnorePointer(
+        child: _chip(
+          onTap: () {},
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.translate_rounded,
+                size: 16,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _langName,
+                style: AppText.caption.copyWith(color: AppColors.textPrimary),
+              ),
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "⬇ 48,210 · English · HI" under a result's name.
+  static String _resultInfo(SubtitleSearchResult r) {
+    String? lang;
+    for (final l in kSubtitleLanguages) {
+      if (l.iso1 == r.language.toLowerCase()) lang = l.name;
+    }
+    final parts = <String>[
+      if ((r.downloads ?? 0) > 0) '⬇ ${_withCommas(r.downloads!)}',
+      ?lang ?? (r.language.isNotEmpty ? r.language.toUpperCase() : null),
+      if (r.hearingImpaired) 'HI',
+      if (r.aiTranslated) 'machine translated',
+    ];
+    return parts.join(' · ');
+  }
+
+  static String _withCommas(int n) => n.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+
   Widget _body() {
-    if (_searching) {
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: 28),
+    final results = _results[_tab] ?? const <SubtitleSearchResult>[];
+    if (_loading.contains(_tab)) {
+      return const SizedBox(
+        height: 96,
         child: Center(
           child: SizedBox(
             width: 26,
             height: 26,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              color: AppColors.accent,
-            ),
+            child: CircularProgressIndicator(strokeWidth: 2.4),
           ),
         ),
       );
     }
-    if (_error != null && _results.isEmpty) {
+    final error = _errors[_tab];
+    if (error != null && results.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
-        child: Center(
-          child: Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: AppText.body.copyWith(color: AppColors.textSecondary),
-          ),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 22),
+        child: Text(
+          error,
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: AppColors.textSecondary),
         ),
       );
     }
@@ -673,36 +873,32 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
           shrinkWrap: true,
           padding: EdgeInsets.zero,
           children: [
-            if (_error != null)
+            if (error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
                 child: Text(
-                  _error!,
+                  error,
                   style: AppText.caption.copyWith(color: AppColors.accent),
                 ),
               ),
-            for (final r in _results)
+            for (final r in results)
               _SheetRow(
-                label: r.language.isNotEmpty
-                    ? '[${r.language.toUpperCase()}] ${r.name}'
-                    : r.name,
+                label: r.name,
+                subtitle: _resultInfo(r).isEmpty ? null : _resultInfo(r),
                 active: false,
                 onTap: () => _pick(r),
               ),
           ],
         ),
         if (_downloading)
-          Positioned.fill(
+          const Positioned.fill(
             child: ColoredBox(
               color: Color(0x66000000),
               child: Center(
                 child: SizedBox(
                   width: 26,
                   height: 26,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.4,
-                    color: AppColors.accent,
-                  ),
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
                 ),
               ),
             ),
@@ -723,6 +919,7 @@ Future<String?> showTranslateLanguageSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
@@ -754,6 +951,9 @@ Future<void> showOnlineSubtitleSheet(
   required Future<void> Function(String localPath) onApply,
   String? imdbId,
   int? tmdbId,
+  bool isTv = false,
+  int? season,
+  int? episode,
   ValueChanged<ModalRoute<dynamic>?>? onRoute,
 }) {
   // Default the manual search to the preferred language, falling back to
@@ -763,20 +963,28 @@ Future<void> showOnlineSubtitleSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
-      return _SheetSurface(
-        blur: true,
-        opacity: 0.82,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        child: SafeArea(
-          top: false,
-          child: _OnlineSubtitleSheet(
-            initialQuery: initialQuery,
-            initialLanguage: preferred.isEmpty ? 'en' : preferred,
-            imdbId: imdbId,
-            tmdbId: tmdbId,
-            onApply: onApply,
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.pop(sheetContext),
+        child: _SheetSurface(
+          child: GestureDetector(
+            onTap: () {}, // taps on the sheet itself must not close it
+            child: SafeArea(
+              top: false,
+              child: _OnlineSubtitleSheet(
+                initialQuery: initialQuery,
+                initialLanguage: preferred.isEmpty ? 'en' : preferred,
+                imdbId: imdbId,
+                tmdbId: tmdbId,
+                isTv: isTv,
+                season: season,
+                episode: episode,
+                onApply: onApply,
+              ),
+            ),
           ),
         ),
       );
@@ -800,12 +1008,10 @@ Future<void> openSubtitleStyleSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
-        blur: true,
-        opacity: 0.82,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         child: SafeArea(
           top: false,
           child: _SubtitleStyleSheet(
@@ -813,6 +1019,39 @@ Future<void> openSubtitleStyleSheet(
             onInteract: onInteract,
             onStyleChanged: onStyleChanged,
           ),
+        ),
+      );
+    },
+  );
+}
+
+/// Subtitle-language picker in the player sheet look (Settings and TV keep the shared one).
+/// Returns '' (Auto), 'off', a language iso1, or null when dismissed.
+Future<String?> showPlayerSubtitleLanguagePicker(
+  BuildContext context,
+  String current, {
+  ValueChanged<ModalRoute<dynamic>?>? onRoute,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
+    builder: (sheetContext) {
+      onRoute?.call(ModalRoute.of(sheetContext));
+      _SheetRow row(String label, String value) => _SheetRow(
+        label: label,
+        active: current == value,
+        onTap: () => Navigator.pop(sheetContext, value),
+      );
+      return _SheetSurface(
+        child: _SheetColumn(
+          header: sheetContext.l10n.subtitleLanguage,
+          children: [
+            row(sheetContext.l10n.auto, ''),
+            row(sheetContext.l10n.off, 'off'),
+            for (final lang in kSubtitleLanguages) row(lang.name, lang.iso1),
+          ],
         ),
       );
     },
@@ -1418,48 +1657,75 @@ class _TvStepperRowState extends State<_TvStepperRow> {
 /// morph uses sharp, blocky shapes; the `_rounded` variants have the pill
 /// corners we want. Cross-fades + gently scales between the two on toggle.
 class _SheetSurface extends StatelessWidget {
-  const _SheetSurface({
-    bool blur = true,
-    double opacity = 0.75,
-    BorderRadius? borderRadius,
-    required this.child,
-  });
+  const _SheetSurface({required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(24);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        10,
-        0,
-        10,
-        MediaQuery.of(context).padding.bottom + 12,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: r,
-                  border: Border.all(color: AppColors.hairline),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 40,
-                      offset: Offset(0, 14),
-                    ),
-                  ],
+    // Material 3 sheet: a tonal card with rounded corners (a floating card in landscape).
+    final media = MediaQuery.of(context);
+    final landscape = media.size.width > media.size.height;
+    const radius = Radius.circular(28);
+    // Landscape only: the menu can dock to the left or right edge as a tall card.
+    final dock = landscape
+        ? sl<PlaybackPrefs>().playerSheetSide
+        : PlaybackPrefs.playerSheetBottom;
+    final side = dock != PlaybackPrefs.playerSheetBottom;
+    return Align(
+      alignment: !side
+          ? Alignment.bottomCenter
+          : dock == PlaybackPrefs.playerSheetLeft
+          ? Alignment.centerLeft
+          : Alignment.centerRight,
+      // iOS: a tap anywhere outside the card closes the sheet.
+      child: TapRegion(
+        enabled: Platform.isIOS,
+        onTapOutside: (_) => Navigator.maybePop(context),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: side ? 360 : 560,
+            // iOS: leave a strip of barrier above a tall bottom sheet so a tap
+            // there still closes it (it used to fill the screen).
+            maxHeight: side
+                ? media.size.height * 0.92
+                : Platform.isIOS
+                ? media.size.height * 0.85
+                : double.infinity,
+          ),
+          child: Padding(
+            padding: side
+                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+                : EdgeInsets.only(bottom: landscape ? 16 : 0),
+            child: Material(
+              color: _m3Surface,
+              elevation: 6,
+              shadowColor: Colors.black,
+              borderRadius: landscape
+                  ? const BorderRadius.all(radius)
+                  : const BorderRadius.vertical(top: radius),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  16,
+                  12,
+                  landscape
+                      ? 12
+                      : media.padding.bottom + (Platform.isIOS ? 8 : 20),
                 ),
-                child: ClipRRect(borderRadius: r, child: child),
+                // iOS: the inset is added above, so the SafeArea some callers
+                // wrap around their content must not add it a second time.
+                child: Platform.isIOS
+                    ? MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: child,
+                      )
+                    : child,
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1689,36 +1955,24 @@ class _SheetChips extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: const SizedBox(width: 36, height: 4),
-            ),
-          ),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(header, style: _sheetHeading),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-          child: Text(header, style: AppText.headline),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (var i = 0; i < labels.length; i++)
                 Material(
-                  color: i == selected ? AppColors.accent : Colors.transparent,
+                  color: Colors.white.withValues(
+                    alpha: i == selected ? 0.14 : 0.09,
+                  ),
                   shape: StadiumBorder(
                     side: i == selected
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: Colors.white.withValues(alpha: 0.16),
-                          ),
+                        ? BorderSide(color: AppColors.accent, width: 2)
+                        : BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -1731,9 +1985,7 @@ class _SheetChips extends StatelessWidget {
                       child: Text(
                         labels[i],
                         style: AppText.body.copyWith(
-                          color: i == selected
-                              ? Colors.white
-                              : AppColors.textSecondary,
+                          color: Colors.white,
                           fontWeight: i == selected
                               ? FontWeight.w700
                               : FontWeight.w600,
@@ -1751,6 +2003,52 @@ class _SheetChips extends StatelessWidget {
   }
 }
 
+/// The big, bold heading of a sheet.
+TextStyle get _sheetHeading => const TextStyle(
+  color: Colors.white,
+  fontSize: 24,
+  fontWeight: FontWeight.w400,
+);
+
+/// Material 3 tonal colours for the player sheets: the app accent (which follows Material You)
+/// at different tones. The native Android sheets derive theirs the same way.
+Color _m3Tone(double lightness, [double? saturation]) {
+  final hsl = HSLColor.fromColor(AppColors.accent);
+  return hsl
+      .withSaturation(saturation ?? hsl.saturation.clamp(0.0, 0.7))
+      .withLightness(lightness)
+      .toColor();
+}
+
+Color get _m3Surface => _m3Tone(0.115, 0.12);
+Color get _m3Container => _m3Tone(0.22);
+Color get _m3OnContainer => _m3Tone(0.92, 0.9);
+Color get _m3Ring => _m3Tone(0.80);
+
+/// The picked-row mark: a ring with a dot inside, in the accent colour.
+class _PickedRing extends StatelessWidget {
+  const _PickedRing();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: _m3Ring, width: 2),
+      ),
+      child: Center(
+        child: Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: _m3Ring),
+        ),
+      ),
+    );
+  }
+}
+
 class _SheetColumn extends StatelessWidget {
   const _SheetColumn({required this.header, required this.children});
   final String header;
@@ -1763,20 +2061,8 @@ class _SheetColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-              child: const SizedBox(width: 36, height: 4),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-          child: Text(header, style: AppText.headline),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: Text(header, style: _sheetHeading),
         ),
         // Cap the list height so a long sheet (e.g. the ~25-language translate
         // list) scrolls instead of overflowing and clipping at whatever fits.
@@ -1845,21 +2131,20 @@ class _SheetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Netflix-style: the selected row is tinted + accent-bold with a trailing
-    // check; others are plain.
+    // The picked row is a soft white tint with a ring on the right; others are plain.
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
         color: toggleValue == null && active
-            ? AppColors.accentSoft
+            ? _m3Container
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: Row(
               children: [
                 Expanded(
@@ -1871,11 +2156,10 @@ class _SheetRow extends StatelessWidget {
                         label,
                         style: AppText.body.copyWith(
                           color: toggleValue == null && active
-                              ? AppColors.accent
-                              : AppColors.textPrimary,
-                          fontWeight: toggleValue == null && active
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? _m3OnContainer
+                              : Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -1885,7 +2169,8 @@ class _SheetRow extends StatelessWidget {
                         Text(
                           subtitle!,
                           style: AppText.caption.copyWith(
-                            color: AppColors.textSecondary,
+                            color: Colors.white.withValues(alpha: 0.72),
+                            fontSize: 12.5,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -1914,12 +2199,7 @@ class _SheetRow extends StatelessWidget {
                 else if (icon != null)
                   Icon(icon, color: AppColors.textSecondary, size: 20)
                 else ...[
-                  if (active)
-                    Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.accent,
-                      size: 20,
-                    ),
+                  if (active) const _PickedRing(),
                   if (onRemove != null)
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 18),
@@ -2223,7 +2503,7 @@ class _SheetSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
       child: Text(
         label.toUpperCase(),
         style: AppText.caption.copyWith(

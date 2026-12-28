@@ -7,9 +7,11 @@ import 'package:watch_app/core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:watch_app/core/profiles/profile_sources.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:watch_app/core/hive/source_icon_store.dart';
+import 'package:watch_app/core/hive/source_origin_store.dart';
 import 'package:watch_app/core/lnreader/novel_cloudflare.dart';
 
 import 'package:dio/dio.dart';
@@ -20,6 +22,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
 
+import '../debrid/torbox_instant_service.dart';
+import '../debrid/torbox_prefs.dart';
 import '../announce/announcement.dart';
 import '../backup/backup_cloud.dart';
 import '../logging/log_report_service.dart';
@@ -64,6 +68,9 @@ import '../ui/detail_prefs.dart';
 import '../playback/parental_guide_service.dart';
 import '../playback/skip_service.dart';
 import '../playback/resume_store.dart';
+import '../anilist/anilist_api.dart';
+import '../stats/activity_log.dart';
+import '../stats/genre_cache.dart';
 import '../reading/read_history.dart';
 import '../reading/read_store.dart';
 import '../cache/detail_disk_cache.dart';
@@ -78,6 +85,7 @@ import '../provider/cf_clearance_store.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/provider_downloader.dart';
 import '../provider/js_engine.dart' show jsPoolSize;
+import '../network/source_proxy.dart';
 import '../provider/provider_manager.dart';
 import '../share/open_link_service.dart';
 import '../provider/provider_registry.dart';
@@ -129,6 +137,11 @@ import '../backup/library_backup.dart';
 import '../backup/settings_backup.dart';
 import '../download/chapter_download_store.dart';
 import '../download/chapter_downloader.dart';
+import '../download/download_folder_importer.dart';
+import '../download/local_books.dart';
+import '../download/local_files_ios.dart';
+import '../download/local_videos.dart';
+import '../download/download_info_writer.dart';
 import '../download/download_manager.dart';
 import '../download/download_prefs.dart';
 import '../download/download_service.dart';
@@ -158,6 +171,11 @@ import '../../features/watch_together/watch_together_controller.dart';
 import '../cast/cast_controller.dart';
 import '../cast/cast_proxy.dart';
 import '../supabase/supabase_service.dart';
+import '../../features/comments/comments_api.dart';
+import '../../features/comments/comment_notifications.dart';
+import '../../features/comments/comments_cubit.dart';
+import '../../features/comments/admin_panel.dart';
+import '../../features/comments/moderation.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -253,6 +271,22 @@ void applySimklConventions(RequestOptions options) {
   options.headers['User-Agent'] = '$kAppName/$kAppVersion';
 }
 
+/// iOS gives access to a picked folder back only when asked, once per run.
+/// Returns its new path if the user has moved or renamed it.
+Future<String?> _openDownloadFolderIos(DownloadPrefs prefs) async {
+  final folder = prefs.locationUri;
+  if (folder == null) return null;
+  if (!folder.startsWith('/')) {
+    // Picked in an older version, which could never save there.
+    await prefs.setLocation(null, null);
+    return null;
+  }
+  final now = await openFolderIos(folder);
+  if (now == null || now == folder) return null;
+  await prefs.setLocation(now, now.split('/').last);
+  return now;
+}
+
 Future<void> initDependencies({bool Function()? isOffline}) async {
   // Detect device class first so every subsequent registration can gate on it.
   // Wrapped in try/catch: no native handler (tests, iOS, web) → phone behavior.
@@ -334,6 +368,37 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       },
     ),
   );
+  sl.registerLazySingleton<CommentsApi>(
+    () => PostgrestCommentsApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<CommentNotificationsApi>(
+    () => PostgrestCommentNotificationsApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<ModerationApi>(
+    () => PostgrestModerationApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<AdminApi>(
+    () => PostgrestAdminApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<CommentsAccountCubit>(
+    () => CommentsAccountCubit(sl<CommentsApi>()),
+  );
   sl.registerSingleton<ProfileLockStore>(
     SyncedProfileLockStore(
       remote: PostgrestProfileLockRemote(vpsClient, cloudAccessToken),
@@ -362,9 +427,18 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     profileSources.profileChanged,
   );
 
+  await StatsActivityLog.init();
+  await StatsGenreCache.init();
+  sl.registerSingleton<StatsActivityLog>(
+    StatsActivityLog(currentProfileId: currentProfileId),
+  );
   await ResumeStore.init();
   sl.registerSingleton<ResumeStore>(
-    ResumeStore(currentProfileId: currentProfileId),
+    ResumeStore(
+      currentProfileId: currentProfileId,
+      onEpisodeFinished: (d) =>
+          sl<StatsActivityLog>().record(episode: true, ms: d.inMilliseconds),
+    ),
   );
   await ReadStore.init();
   await UnreadCounts.init();
@@ -372,7 +446,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await LibraryUpdates.init();
   await ProfileSourceFilter.init();
   sl.registerSingleton<ReadStore>(
-    ReadStore(currentProfileId: currentProfileId),
+    ReadStore(
+      currentProfileId: currentProfileId,
+      onChapterFinished: () => sl<StatsActivityLog>().record(episode: false),
+    ),
   );
   await WatchHistory.init();
   sl.registerSingleton<WatchHistory>(
@@ -542,6 +619,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   final mangayomiLangPrefs = MangayomiLangPrefs();
   await mangayomiLangPrefs.init();
   sl.registerSingleton<MangayomiLangPrefs>(mangayomiLangPrefs);
+  final cloudStreamLangPrefs = CloudStreamLangPrefs();
+  await cloudStreamLangPrefs.init();
+  sl.registerSingleton<CloudStreamLangPrefs>(cloudStreamLangPrefs);
   await SearchPrefs.init();
   sl.registerSingleton<SearchPrefs>(SearchPrefs());
   await NavPrefs.init();
@@ -624,6 +704,12 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // movie/TV). Keys off the malId/tmdbId the providers already expose.
   // Pass the AniList token (lazily — AniListService is registered below) so the
   // enrichment's searches authenticate; AniList now 403s anonymous API calls.
+  sl.registerSingleton<StatsGenreCache>(
+    StatsGenreCache(
+      AniListApi(dio, () => sl<AniListService>().store.token),
+      dio,
+    ),
+  );
   sl.registerSingleton<MetadataEnrichment>(
     MetadataEnrichment(dio, () => sl<AniListService>().store.token),
   );
@@ -702,8 +788,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // AuthCubit is global so widgets can gate on login.
   sl.registerSingleton<AuthCubit>(AuthCubit(sl<SupabaseService>()));
 
+  final sourceProxy = SourceProxy();
+  await sourceProxy.load();
+  sl.registerSingleton<SourceProxy>(sourceProxy);
+  final sourceNetwork = dio.clone(
+    httpClientAdapter: sourceProxy.createAdapter(),
+  );
+  // Keep source retries on the same client as the original fetch.
+  final fallbackIndex = sourceNetwork.interceptors.indexWhere(
+    (interceptor) => interceptor is TmdbFallbackInterceptor,
+  );
+  sourceNetwork.interceptors[fallbackIndex] = TmdbFallbackInterceptor(
+    sourceNetwork,
+  );
   final manager = ProviderManager(
-    dio: dio,
+    dio: sourceNetwork,
     jsPoolSize: jsPoolSize(isTv: isTv),
   );
   sl.registerSingleton<ProviderManager>(manager);
@@ -898,7 +997,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     connectTimeout: const Duration(seconds: 8),
     receiveTimeout: const Duration(seconds: 8),
     sendTimeout: const Duration(seconds: 8),
-  ));
+  ))..httpClientAdapter = sourceProxy.createAdapter();
   final nuvioManager = NuvioManager(
     dio: nuvioNetwork,
     profiles: profileSources,
@@ -985,6 +1084,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       if (!Hive.isBoxOpen(SourceIconStore.boxName)) {
         await openBoxSafely<String>(SourceIconStore.boxName);
       }
+      if (!Hive.isBoxOpen(SourceOriginStore.boxName)) {
+        await openBoxSafely<String>(SourceOriginStore.boxName);
+      }
       final box = Hive.box<dynamic>(AniyomiExtensionService.installedBoxName);
       if (box.isEmpty) {
         return; // nothing installed yet
@@ -1049,6 +1151,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       if (!Hive.isBoxOpen(SourceIconStore.boxName)) {
         await openBoxSafely<String>(SourceIconStore.boxName);
       }
+      if (!Hive.isBoxOpen(SourceOriginStore.boxName)) {
+        await openBoxSafely<String>(SourceOriginStore.boxName);
+      }
       final box = Hive.box<dynamic>(MihonExtensionService.installedBoxName);
       if (box.isEmpty) {
         return; // nothing installed yet
@@ -1109,6 +1214,11 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // Hive box and restores it on launch. On phones, installed JS sources
   // can be selected before their runtime has loaded.
   await ActiveSourceCubit.init();
+  // Not onboarded yet means a new install. Read here because this is the box
+  // the flag lives in.
+  if (Hive.box(ActiveSourceCubit.boxName).get('onboarded') != true) {
+    await sl<NavPrefs>().startAsNewUser();
+  }
   sl.registerSingleton<ActiveSourceCubit>(
     ActiveSourceCubit(
       box: Hive.box(ActiveSourceCubit.boxName),
@@ -1137,9 +1247,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     await ContentModeCubit.create(sl<ActiveSourceCubit>()),
   );
 
+  final torboxPrefs = TorboxPrefs(
+    await openBoxSafely<dynamic>(TorboxPrefs.boxName),
+  );
+  await torboxPrefs.load();
+  sl.registerLazySingleton<TorboxInstantService>(
+    () => TorboxInstantService(torboxPrefs),
+  );
+
   // Configured addon URLs stay in secure storage on this device.
   // Plain-http addons (home server, LAN) are allowed, same as http streams.
   final stremioManager = StremioManager(
+    client: StremioClient(
+      httpClient: sourceProxy.createHttpClient(),
+      allowHttp: true,
+    ),
     profiles: sl.isRegistered<ProfileSources>() ? sl<ProfileSources>() : null,
     allowHttp: true,
   );
@@ -1177,7 +1299,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         .map((state) => state.isLoggedIn ? state.user?.id : null),
   );
   sl.registerSingleton<StremioHomeCache>(StremioHomeCache());
-  sl.registerSingleton<StremioProvider>(StremioProvider(stremioManager));
+  sl.registerSingleton<StremioProvider>(
+    StremioProvider(stremioManager, torbox: () => sl<TorboxInstantService>()),
+  );
 
   sl.registerSingleton<SourceRepository>(
     SourceRepository(
@@ -1274,6 +1398,16 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // records and starts listening for task progress/status updates.
   await DownloadManager.init();
   await DownloadService.initialize(); // configure the foreground-service host
+  String? movedFolder;
+  if (Platform.isIOS && !sl<AppMode>().isTv) {
+    movedFolder = await _openDownloadFolderIos(sl<DownloadPrefs>());
+  }
+  // Before the manager: setup() can already finish a download.
+  if ((Platform.isAndroid || Platform.isIOS) && !sl<AppMode>().isTv) {
+    sl.registerSingleton<DownloadInfoWriter>(
+      DownloadInfoWriter.device(sl<DownloadPrefs>()),
+    );
+  }
   sl.registerSingleton<DownloadManager>(
     DownloadManager(sl<CatalogueRepository>(), sl<DownloadPrefs>())..setup(),
   );
@@ -1287,6 +1421,53 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ChapterDownloader(sl<SourceRepository>(), sl<ChapterDownloadStore>()),
   );
   unawaited(sl<ChapterDownloader>().resumeInterrupted());
+  if (sl.isRegistered<DownloadInfoWriter>()) {
+    sl.registerSingleton<DownloadFolderImporter>(
+      DownloadFolderImporter(
+        videos: sl<DownloadManager>(),
+        chapters: sl<ChapterDownloadStore>(),
+        markWritten: (id) => sl<DownloadPrefs>().setInfoWritten(id, true),
+      ),
+    );
+  }
+  if (movedFolder != null) {
+    // Point the downloads in it at their new place.
+    unawaited(
+      sl<DownloadFolderImporter>()
+          .importFrom(movedFolder)
+          .then<void>((_) {}, onError: (_) {}),
+    );
+  }
+  // Phones only: a TV has no Local tab.
+  if (!sl<AppMode>().isTv && (Platform.isAndroid || Platform.isIOS)) {
+    Iterable<String> downloaded() =>
+        sl<DownloadManager>().all.map((r) => r.filePath).nonNulls;
+    sl.registerSingleton<LocalVideoLibrary>(
+      Platform.isIOS
+          ? IosVideoLibrary(downloaded: downloaded, prefs: sl<DownloadPrefs>())
+          : LocalVideoLibrary(downloaded: downloaded),
+    );
+    sl.registerSingleton<LocalBookLibrary>(
+      LocalBookLibrary(
+        prefs: sl<DownloadPrefs>(),
+        pick: Platform.isIOS ? pickFolderIos : null,
+        downloaded: () => [
+          for (final c in sl<ChapterDownloadStore>().all()) ...[
+            ?c.archivePath,
+            ...c.pagePaths,
+          ],
+        ],
+      ),
+    );
+  }
+  if (sl.isRegistered<DownloadInfoWriter>()) {
+    unawaited(
+      sl<DownloadInfoWriter>().backfill(
+        sl<DownloadManager>().all,
+        sl<ChapterDownloadStore>().all(),
+      ),
+    );
+  }
 
   // Chromecast session controller. Wraps the native zangetsu/cast channel.
   // init() is guarded: if the native side is absent (non-Android, test) the
@@ -1348,4 +1529,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     }
   });
   refreshNuvioAfterBoot(nuvioManager);
+}
+
+/// A fresh access token for the signed-in account (null if the session is gone).
+Future<String?> _refreshCloudToken() async {
+  final res = await sl<SupabaseService>().client.auth.refreshSession();
+  return res.session?.accessToken;
 }

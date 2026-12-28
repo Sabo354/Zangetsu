@@ -19,6 +19,7 @@ import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/ui_strings.dart';
 import '../shell/dock_icons.dart';
 import '../shell/mode_bar.dart' show iconForMode;
+import '../shell/pill_dock.dart';
 
 /// Choose which tabs the bottom bar shows, and in what order.
 ///
@@ -48,6 +49,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
   late DockTab _start = _prefs.startTab;
   late bool _keepDockExpanded = _prefs.keepDockExpanded;
   late NavBarStyle _style = _prefs.style;
+  late bool _pillHaptics = _prefs.pillHaptics;
   late double _glassTint = _prefs.glassTint;
   late GlassQuality _glassQuality = _prefs.glassQuality;
   late bool _glassBlurEnabled = _prefs.glassBlurEnabled;
@@ -71,6 +73,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
       // The app-bar Reset action reads the persisted preference too.
       setState(() => _keepDockExpanded = _prefs.keepDockExpanded);
     }
+  }
+
+  Future<void> _setPillHaptics(bool value) async {
+    setState(() => _pillHaptics = value);
+    await _prefs.setPillHaptics(value);
   }
 
   Future<void> _setStyle(NavBarStyle value) async {
@@ -131,6 +138,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
       _start = _prefs.startTab;
       _keepDockExpanded = _prefs.keepDockExpanded;
       _style = _prefs.style;
+      _pillHaptics = _prefs.pillHaptics;
       _glassTint = _prefs.glassTint;
       _glassQuality = _prefs.glassQuality;
       _glassBlurEnabled = _prefs.glassBlurEnabled;
@@ -185,13 +193,17 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                     final accent = SettingsPresentation.accent(ctx, cardBg);
                     final selected = _style == style;
                     return SettingsTile(
-                      icon: style == NavBarStyle.dock
-                          ? Icons.dock_rounded
-                          : Icons.blur_on_rounded,
+                      icon: switch (style) {
+                        NavBarStyle.dock => Icons.dock_rounded,
+                        NavBarStyle.liquid => Icons.blur_on_rounded,
+                        NavBarStyle.pill => Icons.toggle_on_outlined,
+                      },
                       iconAccent: selected,
-                      title: style == NavBarStyle.dock
-                          ? 'Dock'
-                          : 'Liquid glass',
+                      title: switch (style) {
+                        NavBarStyle.dock => 'Dock',
+                        NavBarStyle.liquid => 'Liquid glass',
+                        NavBarStyle.pill => 'Material3 pill',
+                      },
                       trailing: Icon(
                         selected
                             ? Icons.radio_button_checked_rounded
@@ -203,6 +215,18 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                       onTap: () => _setStyle(style),
                     );
                   },
+                ),
+              if (_style == NavBarStyle.pill)
+                SettingsTile(
+                  icon: Icons.vibration_rounded,
+                  title: l10n.pillVibrate,
+                  subtitle: l10n.pillVibrateSubtitle,
+                  onTap: () => _setPillHaptics(!_pillHaptics),
+                  trailing: Switch.adaptive(
+                    key: const ValueKey('pill-haptics-switch'),
+                    value: _pillHaptics,
+                    onChanged: _setPillHaptics,
+                  ),
                 ),
               if (_style == NavBarStyle.liquid)
                 SettingsAnchoredRow(
@@ -374,16 +398,17 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
         decoration: BoxDecoration(
           color: SettingsPresentation.cardColor(ctx),
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: SettingsPresentation.borderColor(ctx)),
         ),
         height: 104,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: _style == NavBarStyle.liquid
-                ? _liquidPreview()
-                : _dockPreview(),
+            child: switch (_style) {
+              NavBarStyle.dock => _dockPreview(),
+              NavBarStyle.liquid => _liquidPreview(),
+              NavBarStyle.pill => _pillPreview(),
+            },
           ),
         ),
       ),
@@ -484,6 +509,40 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
     ),
   );
 
+  /// The real bar, scaled to fit. Not tappable, and without the space it keeps
+  /// for the gesture bar.
+  Widget _pillPreview() => IgnorePointer(
+    child: MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          width: 360,
+          child: PillDock(
+            tabs: _shown,
+            active: _start,
+            iconBuilder: (tab, {required selected, required color}) =>
+                DockIcon(
+                  DockGlyph.forTab(tab),
+                  size: 24,
+                  color: color,
+                  filled: selected,
+                ),
+            onSelected: (_) {},
+            reserveModes: false,
+            mode: _hasSwitcher
+                ? (sl.isRegistered<ContentModeCubit>()
+                      ? sl<ContentModeCubit>().state
+                      : ContentMode.anime, ZModePrefs.streamKind)
+                : null,
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _liquidPreview() {
     final glass = liquidNavGlassSettings(
       _glassTint,
@@ -545,10 +604,8 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _liquidPreviewIcon(DockTab tab, {required bool selected}) {
     final color = selected ? AppColors.accent : AppColors.textPrimary;
-    final glyph = dockGlyphFor(tab);
-    return glyph == null
-        ? Icon(_iconFor(tab, selected), size: 16, color: color)
-        : DockIcon(glyph, color: color, filled: selected, size: 16);
+    final glyph = DockGlyph.forTab(tab);
+    return DockIcon(glyph, color: color, filled: selected, size: 16);
   }
 
   IconData _glassQualityIcon(GlassQuality quality) =>
@@ -712,16 +769,14 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _previewItem(DockTab t, bool active) {
     final color = active ? AppColors.accent : AppColors.textSecondary;
-    final glyph = dockGlyphFor(t);
+    final glyph = DockGlyph.forTab(t);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
           height: 19,
           child: Center(
-            child: glyph != null
-                ? DockIcon(glyph, color: color, filled: active, size: 18)
-                : Icon(_iconFor(t, active), size: 18, color: color),
+            child: DockIcon(glyph, color: color, filled: active, size: 18),
           ),
         ),
         const SizedBox(height: 2),
@@ -755,7 +810,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
           color: AppColors.accent,
           borderRadius: BorderRadius.circular(9),
         ),
-        child: Icon(
+        child: DockIcon(
           iconForMode(mode, ZModePrefs.streamKind),
           color: Colors.white,
           size: 15,
@@ -788,7 +843,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                   color: accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
+                child: DockIcon(
                   iconForMode(mode, ZModePrefs.streamKind),
                   size: 20,
                   color: accent,
@@ -836,7 +891,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _startRow(DockTab t) {
     final chosen = t == _start;
-    final glyph = dockGlyphFor(t);
+    final glyph = DockGlyph.forTab(t);
     return Builder(
       builder: (ctx) {
         final scheme = Theme.of(ctx).colorScheme;
@@ -859,11 +914,9 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                     color: chosen
                         ? accent.withValues(alpha: 0.15)
                         : SettingsPresentation.iconBadgeFill(ctx),
-                    borderRadius: BorderRadius.circular(12),
+                    shape: BoxShape.circle,
                   ),
-                  child: glyph != null
-                      ? DockIcon(glyph, color: tint, filled: chosen, size: 20)
-                      : Icon(_iconFor(t, chosen), size: 20, color: tint),
+                  child: DockIcon(glyph, color: tint, filled: chosen, size: 20),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -887,19 +940,10 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
     );
   }
 
-  IconData _iconFor(DockTab t, bool active) => switch (t) {
-    DockTab.downloads =>
-      active ? Icons.download_rounded : Icons.download_outlined,
-    DockTab.history => active ? Icons.history_rounded : Icons.history_outlined,
-    DockTab.updates =>
-      active ? Icons.new_releases_rounded : Icons.new_releases_outlined,
-    _ => active ? Icons.person_rounded : Icons.person_outline_rounded,
-  };
-
   Widget _row(DockTab t, {int? index}) {
     final l10n = context.l10n;
     final onBar = index != null;
-    final glyph = dockGlyphFor(t);
+    final glyph = DockGlyph.forTab(t);
     return Builder(
       key: ValueKey('${onBar ? 'on' : 'off'}_${t.name}'),
       builder: (ctx) {
@@ -932,11 +976,9 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: SettingsPresentation.iconBadgeFill(ctx),
-                  borderRadius: BorderRadius.circular(12),
+                  shape: BoxShape.circle,
                 ),
-                child: glyph != null
-                    ? DockIcon(glyph, color: tint, size: 20)
-                    : Icon(_iconFor(t, false), size: 20, color: tint),
+                child: DockIcon(glyph, color: tint, size: 20),
               ),
               const SizedBox(width: 14),
               Expanded(

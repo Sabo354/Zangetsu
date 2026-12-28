@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -49,8 +50,12 @@ import 'tracker_switch_popup.dart';
 import '../../core/ui/buttons.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/glass_prefs.dart';
+import '../../core/ui/app_dialog.dart';
+import '../../core/ui/dock_visibility.dart';
+import '../../core/ui/nav_prefs.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/placement_slide.dart';
+import '../../core/ui/animation_prefs.dart';
 import 'animated_library_grid.dart';
 import '../../core/ui/disintegrating_poster.dart';
 import '../../core/ui/poster_card.dart';
@@ -87,7 +92,12 @@ class MyListScreen extends StatelessWidget {
     this.initialTracker,
     this.initialKind,
     this.initialStatus,
+    this.activeDockTab,
   });
+
+  /// The shell's selected tab, when this screen is one. Tabs stay alive while
+  /// hidden, so select mode needs to know it should end when you leave.
+  final ValueListenable<DockTab>? activeDockTab;
 
   /// Open straight onto one tracker's library instead of your own list, with
   /// the account switcher hidden.
@@ -134,13 +144,21 @@ class MyListScreen extends StatelessWidget {
         pinnedTracker: pinned,
         pinnedKind: initialKind,
         initialStatus: initialStatus,
+        activeDockTab: activeDockTab,
       ),
     );
   }
 }
 
 class _MyListView extends StatefulWidget {
-  const _MyListView({this.pinnedTracker, this.pinnedKind, this.initialStatus});
+  const _MyListView({
+    this.pinnedTracker,
+    this.pinnedKind,
+    this.initialStatus,
+    this.activeDockTab,
+  });
+
+  final ValueListenable<DockTab>? activeDockTab;
 
   /// Non-null when this screen was opened FOR one tracker — the switcher is
   /// hidden and there is nothing to switch to.
@@ -220,6 +238,112 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   /// drag the service locator into every cell build).
   String _entryKey(MyListEntry e) => '${e.item.sourceId}::${e.item.id}';
 
+  // ── Multi-select (own list only) ───────────────────────────────────────────
+  // Sabo: long-press starts it (Mihon-style); so does "Auswählen" in the
+  // header's ⋮ menu. The edit sheet is in the selection's own ⋮ menu.
+
+  bool _selecting = false;
+
+  /// What's ticked, by [_entryKey]. Holds the entries themselves so a delete
+  /// still has them after the user flips to another tab.
+  final _picked = <String, MyListEntry>{};
+
+  /// Entries on the tab being shown right now — what "Select all" means.
+  /// Rewritten on every build of the grid, like [_shuffleAction].
+  List<MyListEntry> _selectable = const [];
+
+  /// Opens the edit sheet of one title, for the selection's ⋮ menu.
+  void Function(MyListEntry)? _editEntry;
+
+  void _enterSelect() {
+    setState(() => _selecting = true);
+    // While selecting, Back belongs to this screen — keeps the shell from also
+    // showing its "press back again to exit" toast.
+    shellBackIntercepted.value = true;
+  }
+
+  void _exitSelect() {
+    if (!_selecting && _picked.isEmpty) return;
+    setState(() {
+      _selecting = false;
+      _picked.clear();
+    });
+    _releaseBack();
+  }
+
+  /// One frame late on purpose: the shell's own Back callback runs in the same
+  /// event as ours and must still see the flag set.
+  void _releaseBack() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_selecting) shellBackIntercepted.value = false;
+    });
+  }
+
+  void _onDockTab() {
+    if (widget.activeDockTab?.value != DockTab.myList) _exitSelect();
+  }
+
+  void _togglePick(MyListEntry e) {
+    final k = _entryKey(e);
+    if (!_selecting) _enterSelect();
+    setState(() {
+      if (_picked.remove(k) == null) _picked[k] = e;
+    });
+    // Unticking the last one ends the selection, like Mihon.
+    if (_picked.isEmpty) _exitSelect();
+  }
+
+  Future<void> _deletePicked() async {
+    if (_picked.isEmpty) return;
+    final entries = _picked.values.toList();
+    // A stacked series card stands for all its titles; removing the card
+    // removes them all, so the count says titles, not cards.
+    final titles = <String, MediaItem>{
+      for (final e in entries)
+        for (final i in e is SeriesCardEntry ? e.memberItems : [e.item])
+          '${i.sourceId}::${i.id}': i,
+    };
+    final n = titles.length;
+    final ok = await AppDialog.confirm(
+      context,
+      title: n == 1 ? '1 Titel entfernen?' : '$n Titel entfernen?',
+      message:
+          'Wird aus deiner Liste und aus deinen verbundenen Trackern '
+          '(z. B. AniList) entfernt.',
+      confirmLabel: context.l10n.remove,
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    // Hide the cards now so the grid closes up while the stores and trackers
+    // catch up. The placeholder commit keeps them hidden until it's cleared.
+    final keys = entries.map(_entryKey).toList();
+    setState(() {
+      for (final k in keys) {
+        _pendingCommits[k] = () async {};
+        _gone.add(k);
+      }
+      _selecting = false;
+      _picked.clear();
+    });
+    _releaseBack();
+    try {
+      for (final i in titles.values) {
+        await removeFromLibrary(i);
+      }
+    } catch (e) {
+      // The ones that didn't go come back on the next reload.
+      for (final k in keys) {
+        _gone.remove(k);
+      }
+      if (mounted) showGlobalSnack(context.l10n.removeFailed(e.toString()));
+    } finally {
+      for (final k in keys) {
+        _pendingCommits.remove(k);
+      }
+      safeRebuild(this);
+    }
+  }
+
   /// Long-press → Remove now plays the Thanos dissolve on the poster, then
   /// commits the exact removal the sheet used to do immediately.
   Future<void> _animatedRemove(
@@ -285,7 +409,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     required bool isMyList,
   }) {
     if (!isMyList) return _sortFor(isMyList: false);
-    final chosen = ListSortPrefs.forScope(_sortScope(context, viewId)).$1 ?? _sort;
+    final chosen =
+        ListSortPrefs.forScope(_sortScope(context, viewId)).$1 ?? _sort;
     if (chosen != null && optionsFor(isMyList: true).contains(chosen)) {
       return chosen;
     }
@@ -331,6 +456,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     LibraryLayoutPrefs.changes.addListener(_onLayoutChanged);
     CoverPrefetch.startOnce();
+    widget.activeDockTab?.addListener(_onDockTab);
     final cats = _cats;
     if (cats != null && !sl<AppMode>().isTv) {
       _categoryCounts = LibraryCategoryCounts(cats);
@@ -345,6 +471,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     LibraryLayoutPrefs.changes.removeListener(_onLayoutChanged);
+    widget.activeDockTab?.removeListener(_onDockTab);
+    if (_selecting) shellBackIntercepted.value = false;
     _categoryCounts?.store.revision.removeListener(_onCategoriesChanged);
     // Screen popped mid-dissolve: the delete was already confirmed, so commit
     // instead of resurrecting the item on the way back in.
@@ -391,83 +519,83 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       });
     }
     return PopScope(
-      // Back first ends the selection, like Mihon.
-      canPop: _picked.isEmpty,
+      // Back leaves select mode first, instead of leaving the screen.
+      canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _picked.isNotEmpty) setState(_picked.clear);
+        if (!didPop && !shellTookBack) _exitSelect();
       },
       child: Scaffold(
-      backgroundColor: AppColors.bg,
-      // bottom: false — the shell's floating dock overlays the content
-      // (extendBody); a full SafeArea would clip the grid at the dock's top
-      // edge, leaving a dead band on both sides of the capsule.
-      body: SafeArea(
-        bottom: false,
-        child: BlocBuilder<TrackerListCubit, TrackerListState>(
-          builder: (context, tlState) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _picked.isNotEmpty
-                    ? _selectionBar(context)
-                    : _header(context),
-                if (_searching) _searchField(context),
-                if (widget.pinnedTracker == null) _kindTabs(context),
-                Expanded(
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification.metrics.axis == Axis.vertical) {
-                        final next = notification.metrics.pixels.clamp(
-                          0.0,
-                          120.0,
-                        );
-                        if (next != _scrollOffset.value) {
-                          _scrollOffset.value = next;
+        backgroundColor: AppColors.bg,
+        // bottom: false — the shell's floating dock overlays the content
+        // (extendBody); a full SafeArea would clip the grid at the dock's top
+        // edge, leaving a dead band on both sides of the capsule.
+        body: SafeArea(
+          bottom: false,
+          child: BlocBuilder<TrackerListCubit, TrackerListState>(
+            builder: (context, tlState) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _selecting && tlState.isMyList
+                      ? _selectionBar(context)
+                      : _header(context),
+                  if (_searching) _searchField(context),
+                  if (widget.pinnedTracker == null) _kindTabs(context),
+                  Expanded(
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.metrics.axis == Axis.vertical) {
+                          final next = notification.metrics.pixels.clamp(
+                            0.0,
+                            120.0,
+                          );
+                          if (next != _scrollOffset.value) {
+                            _scrollOffset.value = next;
+                          }
                         }
-                      }
-                      return false;
-                    },
-                    child: Stack(
-                      children: [
-                        tlState.isMyList
-                            ? _myListBody(context)
-                            : _trackerBody(context, tlState),
-                        // 2.3.7 had no fade under the header; only the glass look does.
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: GlassPrefs.revision,
-                            builder: (context, _, _) => !GlassPrefs.glass
-                                ? const SizedBox.shrink()
-                                : ValueListenableBuilder<double>(
-                                    valueListenable: _scrollOffset,
-                                    builder: (context, offset, _) {
-                                      final progress = (offset / 48.0).clamp(
-                                        0.0,
-                                        1.0,
-                                      );
-                                      return FloatingGlassTopScrim(
-                                        scrollProgress: progress,
-                                        height: 18,
-                                        featherOnly: true,
-                                        color: AppColors.bg,
-                                      );
-                                    },
-                                  ),
+                        return false;
+                      },
+                      child: Stack(
+                        children: [
+                          tlState.isMyList
+                              ? _myListBody(context)
+                              : _trackerBody(context, tlState),
+                          // 2.3.7 had no fade under the header; only the glass look does.
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: GlassPrefs.revision,
+                              builder: (context, _, _) => !GlassPrefs.glass
+                                  ? const SizedBox.shrink()
+                                  : ValueListenableBuilder<double>(
+                                      valueListenable: _scrollOffset,
+                                      builder: (context, offset, _) {
+                                        final progress = (offset / 48.0).clamp(
+                                          0.0,
+                                          1.0,
+                                        );
+                                        return FloatingGlassTopScrim(
+                                          scrollProgress: progress,
+                                          height: 18,
+                                          featherOnly: true,
+                                          color: AppColors.bg,
+                                        );
+                                      },
+                                    ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
-    ),
     );
   }
 
@@ -709,6 +837,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       onPick: (tracker) {
         if (!context.mounted) return;
         _userPickedTracker = true;
+        _exitSelect();
         if (tracker == null) {
           cubit.selectMyList();
         } else {
@@ -870,6 +999,25 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             leadingIcon: const Icon(Icons.swap_horiz_rounded, size: 18),
             child: const Text('Arrange tabs'),
           ),
+        // Own list only: a tracker's list is edited on the tracker.
+        if (isMyList)
+          // Read when the menu opens, not when the header builds: the grid
+          // fills _selectable after the header, like _shuffleAction above.
+          Builder(
+            builder: (_) {
+              final canSelect = _selectable.isNotEmpty;
+              return MenuItemButton(
+                onPressed: canSelect ? _enterSelect : null,
+                style: _libraryMenuItemStyle(enabled: canSelect),
+                leadingIcon: Icon(
+                  Icons.checklist_rounded,
+                  size: 18,
+                  color: canSelect ? null : AppColors.textTertiary,
+                ),
+                child: const Text('Auswählen'),
+              );
+            },
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Divider(color: AppColors.hairline, height: 1),
@@ -946,8 +1094,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       final desc = _descForView(context, viewId, isMyList: true);
       final newDesc = action == active ? !desc : action != ListSort.title;
       unawaited(
-        ListSortPrefs.saveScope(_sortScope(context, viewId), action, newDesc)
-            .then((_) {
+        ListSortPrefs.saveScope(
+          _sortScope(context, viewId),
+          action,
+          newDesc,
+        ).then((_) {
           if (mounted) setState(() {});
         }),
       );
@@ -991,6 +1142,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   /// reading the same would be indistinguishable), so say so rather than
   /// failing silently.
   Future<void> _createCategory(BuildContext context) async {
+    final l10n = context.l10n;
     final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
@@ -1024,9 +1176,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     if (!mounted) return;
     if (made == null) {
       showGlobalSnack(
-        name.trim().isEmpty
-            ? context.l10n.giveItAName
-            : context.l10n.youAlreadyHaveThatOne,
+        name.trim().isEmpty ? l10n.giveItAName : l10n.youAlreadyHaveThatOne,
       );
       return;
     }
@@ -1087,10 +1237,13 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     );
     if (picked == null) return;
     await store.setCategoryMode(c.id, picked.isEmpty ? null : picked);
-    showGlobalSnack('Leserichtung für „${c.name}“: ${_readModeLabel(picked.isEmpty ? null : picked)}');
+    showGlobalSnack(
+      'Leserichtung für „${c.name}“: ${_readModeLabel(picked.isEmpty ? null : picked)}',
+    );
   }
 
   Future<void> _manageCategory(BuildContext context, ListCategory c) async {
+    final l10n = context.l10n;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -1191,7 +1344,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     final ok = await sl<CategoryStore>().rename(c.id, name);
     if (!mounted) return;
     if (!ok) {
-      showGlobalSnack(context.l10n.thatNameIsTaken);
+      showGlobalSnack(l10n.thatNameIsTaken);
       return;
     }
     setState(() {});
@@ -1213,11 +1366,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      LibraryUpdatesScreen(
-                        startOnReading: _kind.isReading,
-                        onUpdateAll: () => _updateLibraryNow(context),
-                      ),
+                  builder: (_) => LibraryUpdatesScreen(
+                    startOnReading: _kind.isReading,
+                    onUpdateAll: () => _updateLibraryNow(context),
+                  ),
                 ),
               ),
               active: unseen > 0,
@@ -1455,6 +1607,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       builder: (context, entries) {
         if (entries.isEmpty) {
           _shuffleAction = null;
+          _selectable = const [];
           final empty = _empty(context);
           return RefreshIndicator(
             color: AppColors.accent,
@@ -1531,11 +1684,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     if (!context.mounted) return;
     // Sabo: pulling inside a category checks only that category; on the
     // tile overview / "Alle" it checks everything.
-    final tiles = LibraryLayoutPrefs.layout == LibraryLayout.tiles &&
+    final tiles =
+        LibraryLayoutPrefs.layout == LibraryLayout.tiles &&
         _query.trim().isEmpty;
     final view = _shownView;
-    final onlyThis =
-        view != null && view.id != 'all' && (!tiles || _tileOpen);
+    final onlyThis = view != null && view.id != 'all' && (!tiles || _tileOpen);
     unawaited(
       _updateLibraryNow(
         context,
@@ -1727,12 +1880,12 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     final hideAll = LibraryLayoutPrefs.hideAll;
     final builtViews = <LibraryTab>[
       if (!hideAll)
-      LibraryTab(
-        id: 'all',
-        label: context.l10n.all,
-        count: modeEntries.length,
-        test: (_) => true,
-      ),
+        LibraryTab(
+          id: 'all',
+          label: context.l10n.all,
+          count: modeEntries.length,
+          test: (_) => true,
+        ),
       for (final st in presentStatuses)
         LibraryTab(
           id: 'status:${st.name}',
@@ -1808,6 +1961,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     // The tab actually on screen ("Alle" hidden → the first category).
     _shownTabId = selectedView.id;
     _shownView = selectedView;
+    _selectable = modeEntries
+        .where((e) => selectedView.test(e) && _matchesQuery(e))
+        .toList();
+    if (isMyList) _editEntry = onMore;
     final shuffleCandidates = modeEntries
         .where(
           (entry) =>
@@ -1844,66 +2001,65 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       bodyFor: (view) => ListenableBuilder(
         listenable: UnreadCounts.instance,
         builder: (context, _) {
-        final filtered = modeEntries
-            .where((e) => view.test(e) && _matchesQuery(e))
-            .toList();
-        // Loads missing / stale chapter & episode lists in the background.
-        if (isMyList) UnreadCounts.instance.ensureForEntries(filtered);
-        final viewSort = _sortForView(context, view.id, isMyList: isMyList);
-        final viewDesc = _descForView(context, view.id, isMyList: isMyList);
-        final shown = sortLibrary(filtered, viewSort, viewDesc);
-        if (isMyList) _pickable = shown;
-        if (shown.isEmpty) {
-          return EmptyState(
-            icon: Icons.filter_list_off_rounded,
-            message: myListFilteredEmptyMessage(context.l10n, mode),
-          );
-        }
-        // Animated membership: the grid flips to its final layout the moment
-        // the commit lands, and every moved card glides from its old slot —
-        // same-row neighbours slide horizontally, row-boundary ones
-        // diagonally. No exit widget, no fade: a collapsing slot can't move
-        // a full row by itself, and anything visible there read as the card
-        // flashing back. Resorting still snaps — the key below remounts the
-        // grid, exactly like today's instant grid.
-        return AnimatedLibraryGrid<MyListEntry>(
-          key: ValueKey('${view.id}|${viewSort.name}|$viewDesc'),
-          items: shown,
-          keyOf: _entryKey,
-          // Bottom: clear the floating dock, which overlays content
-          // (extendBody reserves it no space of its own).
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            MediaQuery.paddingOf(context).bottom,
-          ),
-          physics: const AlwaysScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: posterGridColumns(context),
-            childAspectRatio: posterGridAspect(context),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 16,
-          ),
-          itemBuilder: (context, i, entry, slide) {
-            // Keyed by entry: the whole card (image element included) travels
-            // to its new slot instead of a fresh card remounting there with
-            // a fade-in. findChildIndexCallback on the grid makes the match.
-            // Sabo: no entrance animation in the library — covers are on
-            // the phone, they should just be there while scrolling.
-            return KeyedSubtree(
-              key: ValueKey('cell:${_entryKey(entry)}'),
-              child: _posterCell(
-                entry,
-                slide: slide,
-                onTap: onTap,
-                onMore: onMore,
-                cellW: cellW,
-                isMyList: isMyList,
-              ),
+          final filtered = modeEntries
+              .where((e) => view.test(e) && _matchesQuery(e))
+              .toList();
+          // Loads missing / stale chapter & episode lists in the background.
+          if (isMyList) UnreadCounts.instance.ensureForEntries(filtered);
+          final viewSort = _sortForView(context, view.id, isMyList: isMyList);
+          final viewDesc = _descForView(context, view.id, isMyList: isMyList);
+          final shown = sortLibrary(filtered, viewSort, viewDesc);
+          if (shown.isEmpty) {
+            return EmptyState(
+              icon: Icons.filter_list_off_rounded,
+              message: myListFilteredEmptyMessage(context.l10n, mode),
             );
-          },
-        );
+          }
+          // Animated membership: the grid flips to its final layout the moment
+          // the commit lands, and every moved card glides from its old slot —
+          // same-row neighbours slide horizontally, row-boundary ones
+          // diagonally. No exit widget, no fade: a collapsing slot can't move
+          // a full row by itself, and anything visible there read as the card
+          // flashing back. Resorting still snaps — the key below remounts the
+          // grid, exactly like today's instant grid.
+          return AnimatedLibraryGrid<MyListEntry>(
+            key: ValueKey('${view.id}|${viewSort.name}|$viewDesc'),
+            items: shown,
+            keyOf: _entryKey,
+            // Bottom: clear the floating dock, which overlays content
+            // (extendBody reserves it no space of its own).
+            padding: EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              MediaQuery.paddingOf(context).bottom,
+            ),
+            physics: const AlwaysScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: posterGridColumns(context),
+              childAspectRatio: posterGridAspect(context),
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 16,
+            ),
+            itemBuilder: (context, i, entry, slide) {
+              // Keyed by entry: the whole card (image element included) travels
+              // to its new slot instead of a fresh card remounting there with
+              // a fade-in. findChildIndexCallback on the grid makes the match.
+              // Sabo: no entrance animation in the library — covers are on
+              // the phone, they should just be there while scrolling.
+              return KeyedSubtree(
+                key: ValueKey('cell:${_entryKey(entry)}'),
+                child: _posterCell(
+                  entry,
+                  slide: slide,
+                  onTap: onTap,
+                  onMore: onMore,
+                  cellW: cellW,
+                  isMyList: isMyList,
+                ),
+              );
+            },
+          );
         },
       ),
     );
@@ -1925,6 +2081,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   }) {
     final exitingKey = _entryKey(entry);
     final exiting = _exiting.contains(exitingKey);
+    // Select mode (own list only): a tap or hold ticks the card instead.
+    final selectMode = _selecting && isMyList;
+    final picked = _picked.containsKey(exitingKey);
     // A stacked card needs margin inside the cell for the rotated side
     // peeks to show — at full cell size the front poster leaves none, so
     // the peeks were overflowing the cell and getting clipped by the grid.
@@ -1958,7 +2117,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           : '${entry.item.type == ProviderType.manga || entry.item.type == ProviderType.novel ? 'Ch' : 'EP'} ${entry.progress}',
       headers: entry.item.coverHeaders,
       cellWidth: effectiveCellW,
-      onTap: () => isMyList && _picked.isNotEmpty
+      onTap: () => selectMode
           ? _togglePick(entry)
           : entry is SeriesCardEntry
           ? Navigator.of(context).push(
@@ -1975,54 +2134,49 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       // Own list: long-press selects (Mihon-style); the edit sheet is in
       // the selection's ⋮ menu.
       onLongPress: isMyList
-          ? () {
-              _lastOnMore = onMore;
-              _togglePick(entry);
-            }
+          ? () => _togglePick(entry)
           : onMore == null
           ? null
           : () => onMore(entry),
     );
-    final picked = isMyList && _picked.containsKey(exitingKey);
-    final canContinue = isMyList &&
-        _picked.isEmpty &&
+    final canContinue =
+        isMyList &&
+        !_selecting &&
         entry is! SeriesCardEntry &&
         (entry.item.type == ProviderType.manga ||
             entry.item.type == ProviderType.novel) &&
         (UnreadCounts.instance.unreadFor(entry.item) ?? 0) > 0;
-    final Widget decorated = (picked || canContinue)
-        ? Stack(
-            children: [
-              card,
-              if (canContinue)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: _ContinueButton(
-                    onTap: () => _continueReading(entry.item),
-                  ),
+    // Always a Stack, so the poster's subtree keeps its shape (and its cached
+    // image) when select mode starts and ends.
+    final decorated = Stack(
+      children: [
+        card,
+        if (canContinue)
+          Positioned(
+            top: 6,
+            right: 6,
+            child: _ContinueButton(onTap: () => _continueReading(entry.item)),
+          ),
+        if (picked)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.accent, width: 2.5),
                 ),
-              if (picked)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.28),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.accent, width: 2.5),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.white,
-                        size: 34,
-                      ),
-                    ),
-                  ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: Colors.white,
+                  size: 34,
                 ),
-            ],
-          )
-        : card;
+              ),
+            ),
+          ),
+      ],
+    );
     final visual = stacked
         ? Center(
             child: FractionallySizedBox(
@@ -2041,6 +2195,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       onDone: slide.unplace,
       child: DisintegratingPoster(
         disintegrating: exiting,
+        fade: AnimationPrefs.fadeListRemovals,
         onDisintegrated: () => _commitExiting(exitingKey),
         child: visual,
       ),
@@ -2049,20 +2204,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
   // ── Selection (Mihon-style) ────────────────────────────────────────────
 
-  final Map<String, MyListEntry> _picked = {};
-  List<MyListEntry> _pickable = const [];
-  void Function(MyListEntry)? _lastOnMore;
-
-  void _togglePick(MyListEntry entry) {
-    final k = _entryKey(entry);
-    setState(() {
-      if (_picked.remove(k) == null) _picked[k] = entry;
-    });
-  }
-
   Widget _selectionBar(BuildContext context) {
     final n = _picked.length;
-    final single = n == 1 && _lastOnMore != null;
+    final single = n == 1 && _editEntry != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
       child: Container(
@@ -2076,7 +2220,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             IconButton(
               icon: const Icon(Icons.close_rounded),
               color: AppColors.textSecondary,
-              onPressed: () => setState(_picked.clear),
+              onPressed: _exitSelect,
             ),
             Expanded(
               child: Text(
@@ -2091,13 +2235,19 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               tooltip: 'Als gelesen markieren',
               icon: const Icon(Icons.done_all_rounded),
               color: AppColors.textSecondary,
-              onPressed: () => _markPicked(read: true),
+              onPressed: n == 0 ? null : () => _markPicked(read: true),
             ),
             IconButton(
               tooltip: 'Als ungelesen markieren',
               icon: const Icon(Icons.remove_done_rounded),
               color: AppColors.textSecondary,
-              onPressed: () => _markPicked(read: false),
+              onPressed: n == 0 ? null : () => _markPicked(read: false),
+            ),
+            IconButton(
+              tooltip: 'Aus der Liste entfernen',
+              icon: const Icon(Icons.delete_outline_rounded),
+              color: Colors.redAccent,
+              onPressed: n == 0 ? null : _deletePicked,
             ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded),
@@ -2111,7 +2261,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                     _markPicked(read: false);
                   case 'all':
                     setState(() {
-                      for (final e in _pickable) {
+                      for (final e in _selectable) {
                         _picked[_entryKey(e)] = e;
                       }
                     });
@@ -2119,7 +2269,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                     setState(() {
                       final before = Map.of(_picked);
                       _picked.clear();
-                      for (final e in _pickable) {
+                      for (final e in _selectable) {
                         final k = _entryKey(e);
                         if (!before.containsKey(k)) _picked[k] = e;
                       }
@@ -2129,12 +2279,12 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                       for (final e in _picked.values)
                         if (e is SeriesCardEntry) ...e.memberItems else e.item,
                     ];
-                    setState(_picked.clear);
+                    _exitSelect();
                     unawaited(MigrateScreen.open(context, items));
                   case 'edit':
                     final e = _picked.values.first;
-                    final more = _lastOnMore;
-                    setState(_picked.clear);
+                    final more = _editEntry;
+                    _exitSelect();
                     more?.call(e);
                 }
               },
@@ -2151,13 +2301,19 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                   value: 'migrate',
                   child: Text('Migrieren (andere Quelle) …'),
                 ),
-                const PopupMenuItem(value: 'all', child: Text('Alle auswählen')),
+                const PopupMenuItem(
+                  value: 'all',
+                  child: Text('Alle auswählen'),
+                ),
                 const PopupMenuItem(
                   value: 'invert',
                   child: Text('Auswahl umkehren'),
                 ),
                 if (single)
-                  const PopupMenuItem(value: 'edit', child: Text('Bearbeiten …')),
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Bearbeiten …'),
+                  ),
               ],
             ),
           ],
@@ -2188,7 +2344,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         items.add(e.item);
       }
     }
-    setState(_picked.clear);
+    _exitSelect();
     showGlobalSnack(
       read
           ? '${items.length} Titel werden als gelesen markiert …'
@@ -2209,8 +2365,8 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         UnreadCounts.instance.remember(item, eps);
         ids = [for (final e in eps) e.id];
       }
-      final reading = item.type == ProviderType.manga ||
-          item.type == ProviderType.novel;
+      final reading =
+          item.type == ProviderType.manga || item.type == ProviderType.novel;
       if (reading) {
         for (final id in ids) {
           batch.add((sourceId: item.sourceId, showId: item.id, chapterId: id));
@@ -2470,7 +2626,6 @@ String myListEmptyMessage(AppLocalizations l10n, ContentMode mode) =>
       ContentMode.novel => l10n.novelsYouAddAppearHere,
     };
 
-
 /// Mihon-style round "continue reading" button on a library cover.
 class _ContinueButton extends StatelessWidget {
   const _ContinueButton({required this.onTap});
@@ -2489,9 +2644,16 @@ class _ContinueButton extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.black.withValues(alpha: 0.6),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.5),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.9),
+              width: 1.5,
+            ),
           ),
-          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
+          child: const Icon(
+            Icons.play_arrow_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
         ),
       ),
     );

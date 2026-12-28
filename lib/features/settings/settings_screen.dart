@@ -3,6 +3,7 @@ import '../../core/prefs/library_layout_prefs.dart';
 import '../../core/profiles/profile_source_filter.dart';
 import '../sources/profile_sources_screen.dart';
 import 'library_layout_picker.dart';
+import '../../core/debrid/torbox_instant_service.dart';
 import '../../core/ui/performance_prefs.dart';
 import 'buffer_cache_screen.dart';
 import 'dart:async';
@@ -40,6 +41,7 @@ import '../../core/playback/external_player.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../home/home_catalogue_prefs.dart';
 import '../../core/privacy/incognito_mode.dart';
+import '../../core/network/source_proxy.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../../core/profiles/viewer_profile_avatar.dart';
 import '../../core/playback/search_prefs.dart';
@@ -96,9 +98,13 @@ import 'settings_controls.dart';
 import 'contributors_screen.dart';
 import 'donate_screen.dart';
 import '../auth/auth_cubit.dart';
+import '../comments/comments_cubit.dart';
+import '../comments/moderation.dart';
 import '../watch_together/ui/watch_party_lobby_screen.dart';
 import '../watch_together/watch_together_controller.dart';
 import '../profiles/viewer_profiles_screen.dart';
+import '../shell/root_shell.dart' show openProfileSwitcher;
+import '../stats/stats_screen.dart';
 import '../reader/manga_translation_appearance_sheet.dart';
 import '../onboarding/how_it_works.dart';
 import '../notify/subscriptions_screen.dart';
@@ -115,11 +121,14 @@ import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';
 import '../../core/tv/tv_focusable.dart';
 
+import 'torbox_settings_screen.dart';
+
 part 'settings_mobile.dart';
 part 'settings_playback.dart';
 part 'settings_storage.dart';
 part 'settings_about.dart';
 part 'settings_privacy.dart';
+part 'settings_source_proxy.dart';
 part 'settings_tv_pickers.dart';
 
 /// Top-level Settings screen — a grouped list of cards mirroring the
@@ -205,6 +214,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     MetadataProviderPrefs.revision.addListener(_onProviderChanged);
     _mobileSearchFocus.addListener(_mobileFocusChanged);
+    if (sl.isRegistered<CommentsAccountCubit>() &&
+        sl<AuthCubit>().state.isLoggedIn) {
+      sl<CommentsAccountCubit>().refresh();
+    }
     if (!_isTv && Platform.isAndroid) {
       ThemeController.supported().then((supported) {
         if (!mounted) return;
@@ -729,6 +742,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // Build every account entry; .single would throw if the
                 // section ever holds more than one.
                 for (final entry in services) entry.toTile(),
+                Builder(
+                  builder: (rowContext) => SettingsTile(
+                    icon: Icons.bolt_rounded,
+                    title: 'Stats',
+                    subtitle: 'What you watched and read',
+                    onTap: () => _push(
+                      const StatsScreen(),
+                      originRect: _originFor(rowContext),
+                    ),
+                  ),
+                ),
               ],
             ),
           );
@@ -973,6 +997,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTap: () async {
         await _push(const ProfileSourcesScreen());
         if (mounted) setState(() {});
+      },
+    ),
+    _SettingsEntry(
+      id: LeafParent.torboxInstant,
+      mobileId: 'torboxInstant',
+      section: SettingsSection.sources,
+      icon: Icons.bolt_rounded,
+      title: l10n.torboxInstant,
+      subtitle: switch (sl.isRegistered<TorboxInstantService>()
+          ? sl<TorboxInstantService>()
+          : null) {
+        TorboxInstantService(isReady: true) => l10n.torboxConnectedInstant,
+        TorboxInstantService(isConnected: true) => l10n.connected,
+        _ => l10n.notConnected,
+      },
+      keywords: 'torbox debrid instant cached p2p api key',
+      onTapContext: (rowContext) async {
+        await _push(
+          const TorboxSettingsScreen(),
+          originRect: _originFor(rowContext),
+          sourceContext: rowContext,
+        );
+        _refreshSettings();
       },
     ),
     _SettingsEntry(
@@ -1400,6 +1447,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     // Advanced
+    if (!_isTv && sl.isRegistered<SourceProxy>())
+      _SettingsEntry(
+        mobileId: 'sourceProxy',
+        section: SettingsSection.advanced,
+        icon: Icons.alt_route_rounded,
+        title: 'Source proxy',
+        subtitle: sl<SourceProxy>().config?.endpoint ?? l10n.off,
+        keywords: 'network http socks5 proxy',
+        onTap: _editSourceProxy,
+      ),
     if (Platform.isAndroid)
       _SettingsEntry(
         mobileId: 'dns',
@@ -1659,7 +1716,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // (leaves + sections); this one must not also fire cubit.back().
               canPop: !_isTv && section == null && query.isEmpty,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop || _isTv) return;
+                if (didPop || _isTv || shellTookBack) return;
                 if (section != null) {
                   _settingsCubit.back();
                 } else if (query.isNotEmpty) {

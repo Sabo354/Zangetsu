@@ -2041,6 +2041,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  socks_socket:
+    dependency: "direct main"
+    description:
+      name: socks_socket
+      sha256: "536e0876f94d878c09d0673d69d20f61894becce4476f0abd45a50a2ff387cf9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.0"
   source_gen:
     dependency: transitive
     description:
@@ -2069,8 +2077,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "71d24b9efc2108e126ef9c3060005209020b5df9"
-      resolved-ref: "71d24b9efc2108e126ef9c3060005209020b5df9"
+      ref: bf508c8d1408026993dcf06d2e5cf67441e419ba
+      resolved-ref: bf508c8d1408026993dcf06d2e5cf67441e419ba
       url: "https://github.com/Spyou/Spyou-MPV.git"
     source: git
     version: "0.0.1"
@@ -2530,7 +2538,7 @@ packages:
     source: hosted
     version: "1.1.0"
   xml:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: xml
       sha256: "971043b3a0d3da28727e40ed3e0b5d18b742fa5a68665cca88e74b7876d5e025"
@@ -2577,12 +2585,19 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.0"
+  zangetsu_ios_hls:
+    dependency: "direct main"
+    description:
+      path: "packages/zangetsu_ios_hls"
+      relative: true
+    source: path
+    version: "0.0.1"
   zangetsu_source_bridge:
     dependency: "direct main"
     description:
       path: "."
-      ref: "9e72a71c68f0d0bfb806477d0dd764519f4cae68"
-      resolved-ref: "9e72a71c68f0d0bfb806477d0dd764519f4cae68"
+      ref: "497fef226ae49f3a7334b57c92d121873c4ceb9b"
+      resolved-ref: "497fef226ae49f3a7334b57c92d121873c4ceb9b"
       url: "https://github.com/Spyou/Zangetsu-Source-Bridge.git"
     source: git
     version: "0.1.0"

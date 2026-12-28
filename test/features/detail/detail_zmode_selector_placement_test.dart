@@ -1,3 +1,4 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 // Task 18 Part B: MatchLine moved from below the synopsis into the actions
 // column, right under Play/Download. Harness mirrors
 // reading_detail_routing_test.dart's lightweight GetIt stubs (no Hive boxes
@@ -17,6 +18,8 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 import 'package:watch_app/core/ui/route_observer.dart';
 import 'package:watch_app/features/player/player_lifecycle.dart';
 import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/profiles/viewer_profile.dart';
+import 'package:watch_app/features/auth/auth_cubit.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/download/chapter_download_store.dart';
 import 'package:watch_app/core/download/chapter_downloader.dart';
@@ -183,8 +186,12 @@ class _StubSourceRepository implements SourceRepository {
     return await searchGates?[sourceId]?.future ?? const [];
   }
 
+  final prefetched = <String>[];
+
   @override
-  void prefetch(String url, {String? sourceId}) {}
+  void prefetch(String url, {String? sourceId}) {
+    prefetched.add(url);
+  }
 
   @override
   String get sourceId => 'test';
@@ -405,6 +412,13 @@ const _plainDetail = MediaDetail(
   episodes: [Episode(id: 'e1', title: 'Episode 1', url: '/e1', number: 1)],
 );
 
+class _FakeAuthCubit extends Cubit<AuthState> implements AuthCubit {
+  _FakeAuthCubit() : super(const AuthState());
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late ZSourcePrefs prefs;
   late Directory tempDir;
@@ -425,6 +439,8 @@ void main() {
     previewPlatform = _PreviewPlatform();
     VideoPlayerPlatform.instance = previewPlatform;
     sl.registerSingleton<AppMode>(const AppMode(isTv: false));
+    sl.registerSingleton<ViewerProfileStore>(ViewerProfileStore());
+    sl.registerSingleton<AuthCubit>(_FakeAuthCubit());
     sl.registerSingleton<MyListStore>(_FakeMyListStore());
     sl.registerSingleton<ListStatusStore>(_FakeListStatusStore());
     sl.registerSingleton<ResumeStore>(_FakeResumeStore());
@@ -541,6 +557,34 @@ void main() {
     }
     await tester.pump(); // let the cubit's load() resolve
     await tester.pump(); // MatchLine's own build-time resolve, if any
+  }
+
+  for (final leave in [false, true]) {
+    testWidgets(
+      leave
+          ? 'Back cancels pending episode prefetch during the fade'
+          : 'staying on detail prefetches the episode once',
+      (tester) async {
+        final source = _StubSourceRepository(_plainDetail);
+        await pumpDetail(
+          tester,
+          _plainItem,
+          _plainDetail,
+          source: source,
+          entering: true,
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(source.prefetched, isEmpty);
+        if (leave) {
+          Navigator.of(tester.element(find.byType(DetailScreen))).pop();
+          await tester.pump();
+        }
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(DetailScreen), findsOneWidget);
+        expect(source.prefetched, leave ? isEmpty : equals(['/e1']));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   testWidgets('compact Sub / Dub sits in the phone episode header', (

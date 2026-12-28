@@ -163,7 +163,7 @@ class _EpubExportBodyState extends State<_EpubExportBody> {
     final drive = _drivePath();
     if (drive != null) {
       try {
-        final dir = Directory('$drive/$subDir');
+        final dir = Directory(pathInFolder(drive, subDir));
         await dir.create(recursive: true);
         final dest = '${dir.path}/${local.uri.pathSegments.last}';
         await local.copy(dest);
@@ -188,14 +188,13 @@ class _EpubExportBodyState extends State<_EpubExportBody> {
   /// `<img src>` already uses (`img_0.jpg`, …) — the exact layout
   /// `ChapterDownloader._downloadImages` wrote them in, beside `text.html`.
   Future<Map<String, String>> _imagesFor(ChapterDownload rec) async {
-    final dir = rec.textPath != null
-        ? File(rec.textPath!).parent
-        : await sl<ChapterDownloadStore>().dirFor(rec);
+    final dir = Directory(await sl<ChapterDownloadStore>().localFolder(rec));
     if (!await dir.exists()) return const {};
     final out = <String, String>{};
     await for (final f in dir.list()) {
-      if (f is File && f.path != rec.textPath && !f.path.endsWith('.html')) {
-        out[f.uri.pathSegments.last] = f.path;
+      final name = f.uri.pathSegments.last;
+      if (f is File && !name.startsWith('.') && !name.endsWith('.html')) {
+        out[name] = f.path;
       }
     }
     return out;
@@ -259,7 +258,8 @@ class _EpubExportBodyState extends State<_EpubExportBody> {
     if (!mounted) return;
     setState(() => _exporting = false);
     final folderLabel =
-        sl<DownloadPrefs>().locationLabel ?? context.l10n.downloadsZangetsu;
+        sl<DownloadPrefs>().locationLabel ??
+        defaultDownloadFolder(context.l10n);
     Navigator.of(context).pop();
     showAppToast(
       context,
@@ -276,7 +276,7 @@ class _EpubExportBodyState extends State<_EpubExportBody> {
     final downloadedCount = _downloaded.length;
     final canExport = downloadedCount > 0 && !_exporting;
     final folderLabel =
-        sl<DownloadPrefs>().locationLabel ?? l10n.downloadsZangetsu;
+        sl<DownloadPrefs>().locationLabel ?? defaultDownloadFolder(l10n);
 
     return SafeArea(
       child: Padding(

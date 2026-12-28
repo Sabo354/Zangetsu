@@ -23,6 +23,15 @@ import '../../core/ui/copy_playback_link.dart';
 import '../../core/ui/settings_search_target.dart';
 import '../settings/settings_scaffold.dart';
 import '../../core/di/injector.dart';
+import '../../core/models/provider_info.dart';
+import '../../core/profiles/viewer_profile.dart';
+import '../auth/auth_cubit.dart';
+import '../comments/comment_imdb.dart';
+import '../comments/comments_api.dart';
+import '../comments/comments_cubit.dart';
+import '../comments/comments_gate.dart';
+import '../comments/comments_subject.dart';
+import '../comments/comments_tab.dart';
 import '../../core/metadata/title_logo_service.dart';
 import '../../core/playback/tv_playback_helpers.dart' show mediaItemForPlayback;
 import '../../core/theme/theme_controller.dart';
@@ -33,6 +42,7 @@ import '../../core/zmode/playback_resolver.dart';
 import '../../core/tracker/tracker_hub.dart';
 import '../../core/playback/external_player.dart';
 import '../../core/logging/app_logger.dart';
+import 'native_mpv_route.dart';
 import 'phone_playback_launch.dart';
 import 'episode_player_route.dart';
 import 'in_app_mini_player.dart';
@@ -71,9 +81,9 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/episode_unavailable_dialog.dart';
 import '../../core/ui/badge.dart';
+import 'episode_loading_card.dart';
 import 'playback_loading_title.dart';
 import '../../core/ui/frosted_surface.dart';
-import '../../core/ui/subtitle_language_picker.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf, seasonsOf;
 import '../../core/cast/cast_controller.dart';
 import '../../core/cast/cast_proxy.dart';
@@ -101,6 +111,9 @@ import 'color_profiles.dart';
 import 'shader_presets.dart';
 import 'drm_player_screen.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/ui_strings.dart';
+import 'package:watch_app/core/ui/sized_cached_image.dart';
+import 'package:watch_app/core/cache/playback_memory.dart';
 
 part 'player_cast_panel.dart';
 part 'player_overlays.dart';
@@ -261,6 +274,7 @@ class PlayerScreen extends StatefulWidget {
     this.engineFallback,
     this.onEngineChange,
     this.engineRecovery = false,
+    this.cardHandoff,
     bool? isMovie,
   }) : _isMovie = isMovie;
 
@@ -272,6 +286,10 @@ class PlayerScreen extends StatefulWidget {
   final void Function(PlaybackEngine, PhonePlaybackFailure, Future<void>)?
   onEngineChange;
   final bool engineRecovery;
+
+  /// The state of the episode card already on screen (Continue Watching), read when
+  /// the Android player opens so its own card carries on from there.
+  final Map<String, Object> Function()? cardHandoff;
 
   /// Uses movie wording without changing the playable entries.
   final bool? _isMovie;
@@ -405,10 +423,12 @@ class PlayerScreen extends StatefulWidget {
   // Recovery keeps a stable host while replacing only the player session.
   // ignore: no_logic_in_create_state
   State<PlayerScreen> createState() {
-    final preferred = stremioPlayerPackage(
-      sourceId,
-      initialSource,
-      playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
+    final preferred = routedPlayer(
+      stremioPlayerPackage(
+        sourceId,
+        initialSource,
+        playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
+      ),
     );
     // Not gated on autoPlayerFallback: a torrent must yield native→mpv even
     // with the toggle off (see tryOtherPlayer), and only this host actually
@@ -503,6 +523,7 @@ class _PlayerEngineHostState extends State<PlayerScreen> {
           : failure.source,
       engineFallback: _fallback,
       engineRecovery: failure != null,
+      cardHandoff: failure == null ? widget.cardHandoff : null,
       onEngineChange: (engine, request, teardown) async {
         if (!mounted || _changing) return;
         setState(() => _changing = true);
@@ -523,6 +544,9 @@ class _PlayerEngineHostState extends State<PlayerScreen> {
 
 class _PlayerScreenState extends State<PlayerScreen>
     with WidgetsBindingObserver {
+  /// Bumped when the comments sheet closes so the card re-reads the thread.
+  int _commentsRev = 0;
+
   late final Future<bool> _glassBlurSupported =
       PhoneNativePlayer.supportsGlassBlur();
 
@@ -533,11 +557,15 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// the initState hand-off, the header-gated proxy path, and the launch call.
   /// Reading prefs directly in each is how an override gets honoured by two of
   /// them and silently dropped by the third.
-  String get _chosenPlayer => stremioPlayerPackage(
+  String get _rawPlayer => stremioPlayerPackage(
     widget.sourceId,
     widget.initialSource,
     widget.playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
   );
+  String get _chosenPlayer => routedPlayer(_rawPlayer);
+
+  /// The "mpv" choice on an Android phone: the native screen, with mpv inside.
+  bool get _nativeMpv => isNativeMpvChoice(_rawPlayer);
 
   late final PlayerEngineFallback _engineFallback =
       widget.engineFallback ?? PlayerEngineFallback();
@@ -778,6 +806,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void initState() {
     super.initState();
+    _card.begin();
     _fitIndex = switch (sl<PlaybackPrefs>().defaultAspect) {
       'zoom' => 1, // BoxFit.cover
       'stretch' => 2, // BoxFit.fill
@@ -787,6 +816,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
         AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    // iPhone only: free picture memory while the video plays.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PlaybackMemory.trimForPlayback(context);
+    });
     // Refresh the "enhancement shaders downloaded?" flag so the in-player picker
     // gates correctly (they're fetched on demand from Settings). Fire-and-forget.
     unawaited(ShaderPresets.refreshDownloaded());
@@ -819,6 +852,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       isAndroid: Platform.isAndroid,
       chosenPlayer: _chosenPlayer,
       initialSource: widget.initialSource,
+      nativeMpv: _nativeMpv,
     )) {
       case PhonePlayerRoute.exo:
         _launchExoThenPop();
@@ -1834,8 +1868,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         // auto-switch toggle off (native can never play them); everything
         // else still needs the toggle. See tryOtherPlayer.
         engineFallback: _engineFallback,
+        mpvEngine: _nativeMpv,
         forceInitialResume: widget.engineRecovery,
         onEngineFallback: (failure) => _nativeEngineFailure = failure,
+        cardHandoff: widget.cardHandoff,
         onDocked: () {
           if (!mounted) return null;
           final route = ModalRoute.of(context);
@@ -1850,7 +1886,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       final failure = _nativeEngineFailure;
       if (mounted && failure != null) {
         await _replacePlayerEngine(
-          engine: PlaybackEngine.mpv,
+          // From the mpv screen the "other player" is ExoPlayer, and the reverse.
+          engine: _nativeMpv ? PlaybackEngine.nativePlayer : PlaybackEngine.mpv,
           episodes: failure.episodes,
           index: failure.index,
           source: failure.source,
@@ -1880,7 +1917,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<bool> _recoverUnavailableNative() async {
     final source = widget.initialSource;
     final index = widget.startIndex;
+    // The native mpv screen failing to open must not recover into itself.
     if (!mounted ||
+        _nativeMpv ||
         !widget.engineRecovery ||
         !_canTryOtherPlayer ||
         source == null ||
@@ -2192,6 +2231,79 @@ class _PlayerScreenState extends State<PlayerScreen>
     return e.title.isNotEmpty ? e.title : null;
   }
 
+  // ── Episode card ─────────────────────────────────────────────────────────
+
+  final _card = EpisodeCardRun();
+  final List<StreamSubscription<dynamic>> _cardSubs = [];
+  int _cardIndex = -1;
+  bool _cardLoading = false;
+  bool _cardFirst = true;
+  Duration? _cardPosition;
+
+  /// The player reports episode 0 until it really opens the one asked for.
+  Episode get _cardEpisode => _cardIndex < 0
+      ? _c.episodes[widget.startIndex.clamp(0, _c.episodes.length - 1)]
+      : _c.currentEpisode;
+
+  void _wireCard() {
+    // The list just arrived: the logo makes way for the card.
+    if (widget.episodes.isEmpty) _card.begin();
+    _cardSubs.addAll([
+      _c.stream.listen(_cardState),
+      _c.player.stream.width.listen((_) => _cardCheck()),
+      _c.player.stream.position.listen((_) => _cardCheck()),
+    ]);
+  }
+
+  void _cardState(PlayerState state) {
+    if (_cardIndex < 0) {
+      if (!state.loadingSources && state.error == null) return;
+      _cardIndex = state.currentIndex;
+    }
+    final started = state.loadingSources && !_cardLoading;
+    final found = !state.loadingSources && _cardLoading;
+    final changed = state.currentIndex != _cardIndex;
+    _cardLoading = state.loadingSources;
+    if (state.error != null) {
+      _card.dismiss();
+    } else if (changed || (started && !_card.active)) {
+      _cardFirst = (_c.player.state.width ?? 0) <= 0;
+      _cardPosition = null;
+      _card.begin(
+        from: changed
+            ? episodeCardNumber(_c.episodes[_cardIndex].number)
+            : null,
+        solid: _cardFirst,
+      );
+      // The old episode must not play on under the new one's card.
+      if (!_cardFirst) unawaited(_c.player.pause());
+    } else if (found && _card.active && mounted) {
+      // The buttons make way for the card; a tap brings them back over it.
+      setState(() => _controlsVisible = false);
+    }
+    _cardIndex = state.currentIndex;
+    _cardCheck();
+  }
+
+  /// The very first picture shows as soon as it has a size. After that the
+  /// engine keeps the old size, so a later episode has to be seen moving.
+  void _cardCheck() {
+    if (!_card.active ||
+        _cardIndex < 0 ||
+        _c.state.loadingSources ||
+        _c.state.torrentPhase != null ||
+        !_c.newFileLoaded) {
+      return;
+    }
+    if (_cardFirst && (_c.player.state.width ?? 0) > 0) return _card.leave();
+    final position = _c.player.state.position;
+    final before = _cardPosition;
+    _cardPosition = position;
+    if (before != null && position > Duration.zero && position != before) {
+      _card.leave();
+    }
+  }
+
   void _startSession(List<Episode> eps, int startIndex) {
     _c = PlayerCubit(
       sourceId: widget.sourceId,
@@ -2222,6 +2334,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       engineFallback: _canTryOtherPlayer ? _engineFallback : null,
       forceInitialResume: widget.engineRecovery,
     )..init(startIndex);
+    _wireCard();
 
     // Bind the wake-lock to playback now that the player exists: on while
     // playing/buffering, released on pause. Set up here (not _initInApp) because
@@ -2388,7 +2501,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   // A user-initiated close (back button, system back, cast-panel back). Applies
   // the Settings → Playback → Close confirmation choice: 'direct' never reaches
   // here (PopScope lets it pop straight through); 'confirm' asks first;
-  // 'double_back' (default) needs a second back within 2s.
+  // 'double_back' needs a second back within 2s.
   Future<void> _handleCloseRequest() async {
     // Nothing playing yet — the "Finding…" spinner has no close to confirm.
     // Leaving must be instant, not gated behind double-back/confirm.
@@ -2463,6 +2576,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     _completedSub?.cancel();
     _playingSub?.cancel();
     _guideSub?.cancel();
+    for (final s in _cardSubs) {
+      unawaited(s.cancel());
+    }
+    _card.dispose();
     _stopAmbientSampler();
     _ambientFrames.close();
     _bufferingSub?.cancel();
@@ -3187,6 +3304,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   // ── Anime4K enhancement (real-time GLSL upscaler) ─────────────────────────
   void _openEnhanceSheet() {
+    if (Platform.isAndroid) {
+      _openAnimeSwitches();
+      return;
+    }
     // Shaders are downloaded on demand from Settings; if they aren't on disk
     // yet, point the user there instead of showing an inert list.
     if (!ShaderPresets.downloaded) {
@@ -3247,6 +3368,49 @@ class _PlayerScreenState extends State<PlayerScreen>
                 _bumpControls();
               },
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Android: the upscale and sharpen switches, applied while playing.
+  void _openAnimeSwitches() {
+    final prefs = sl<PlaybackPrefs>();
+    final l10n = context.l10n;
+    Future<void> change(Future<void> Function() save) async {
+      Navigator.pop(context);
+      await save();
+      await _c.refreshShaders();
+      if (!mounted) return;
+      setState(() {}); // refresh the More icon state
+      _bumpControls();
+    }
+
+    _sheet<void>(
+      _SheetColumn(
+        header: l10n.anime4kEnhancement,
+        children: [
+          _SheetRow(
+            label: l10n.animeUpscale,
+            subtitle: l10n.animeUpscaleDescription,
+            active: prefs.animeUpscale,
+            onTap: () =>
+                change(() => prefs.setAnimeUpscale(!prefs.animeUpscale)),
+          ),
+          _SheetRow(
+            label: l10n.animeSharpen,
+            subtitle: l10n.animeSharpenDescription,
+            active: prefs.animeSharpen,
+            onTap: () =>
+                change(() => prefs.setAnimeSharpen(!prefs.animeSharpen)),
+          ),
+          if (prefs.animeSharpen)
+            for (final (mode, label) in animeSharpenModeOptions(l10n))
+              _SheetRow(
+                label: label,
+                active: prefs.animeSharpenMode == mode,
+                onTap: () => change(() => prefs.setAnimeSharpenMode(mode)),
+              ),
         ],
       ),
     );
@@ -3424,21 +3588,20 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
 
         Positioned.fill(
-          child: StreamBuilder<int?>(
-            stream: _c.player.stream.width,
-            initialData: _c.player.state.width,
-            builder: (context, snap) {
-              if ((snap.data ?? 0) > 0) return const SizedBox.shrink();
-              return IgnorePointer(
-                child: _loadingBackdropBody(
-                  _c.state.torrentPhase ??
-                      (_c.state.loadingSources
-                          ? 'Finding streams…'
-                          : 'Starting playback…'),
-                  thumb: _c.currentEpisode.thumbnail,
-                ),
-              );
-            },
+          child: ValueListenableBuilder<Duration>(
+            valueListenable: _c.startingAt,
+            builder: (context, at, _) => _episodeCard(
+              _c.state.torrentPhase ??
+                  (_c.state.loadingSources || _cardIndex < 0
+                      ? context.l10n.playerCardFinding
+                      : at >= const Duration(seconds: 10)
+                      ? context.l10n.playerCardResuming(_fmtDur(at))
+                      : context.l10n.playerCardStarting),
+              _cardEpisode,
+              dimmed:
+                  _controlsVisible &&
+                  _presentation != PlayerPresentation.watchPage,
+            ),
           ),
         ),
         if (_guide.isNotEmpty)
@@ -3505,7 +3668,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 borderRadius: BorderRadius.circular(8),
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: CachedNetworkImage(
+                  child: SizedCachedImage(
                     imageUrl: img,
                     httpHeaders: widget.coverHeaders,
                     fit: BoxFit.cover,
@@ -3680,38 +3843,162 @@ class _PlayerScreenState extends State<PlayerScreen>
     autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
   );
 
-  void _openComingSoonSheet() {
-    _sheet<void>(
-      _SheetSurface(
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  color: AppColors.accent,
-                  size: 28,
+  /// The top comment of the playing episode, for the Comments card. Quiet on
+  /// every failure: the card just shows its title.
+  Future<({String name, String text, int count, String? photo})?>
+  _commentPreview() async {
+    if (!sl<AuthCubit>().state.isLoggedIn) return null;
+    var tmdb = widget.tmdbId;
+    var film = widget.isMovie;
+    if (tmdb == null && widget.malId == null && widget.imdbId != null) {
+      final r = await tmdbForImdb(widget.imdbId!);
+      if (r != null) {
+        tmdb = r.id;
+        film = !r.isTv;
+      }
+    }
+    final eps = _c.episodes;
+    final i = _c.state.currentIndex;
+    final ep = i >= 0 && i < eps.length ? eps[i] : null;
+    final target = CommentTarget(
+      type: widget.malId != null ? ProviderType.anime : ProviderType.movie,
+      malId: widget.malId,
+      tmdbId: tmdb,
+      isFilm: film,
+    );
+    final subject = target.subject(number: ep?.number, season: ep?.season);
+    if (subject == null) return null;
+    final api = sl<CommentsApi>();
+    final page = await api.list(subject, sort: 'top', limit: 5);
+    var count = 0;
+    try {
+      final show = target.showKey;
+      if (show != null) count = (await api.counts(show))[subject] ?? 0;
+    } catch (_) {}
+    final c = page.pinned.firstOrNull ?? page.items.firstOrNull;
+    if (c == null)
+      return (name: '', text: 'No comments yet', count: 0, photo: null);
+    final body = c.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final text = c.isSpoiler
+        ? 'Spoiler hidden'
+        : (body.isEmpty && c.gifUrl != null ? 'GIF' : body);
+    return text.isEmpty
+        ? null
+        : (
+            name: c.author.name,
+            text: text,
+            count: count,
+            photo: c.author.photoUrl,
+          );
+  }
+
+  /// The comments for the episode being watched, in a sheet over the player.
+  Future<void> _openCommentsSheet() async {
+    var tmdb = widget.tmdbId;
+    var film = widget.isMovie;
+    // A Stremio title may carry only an IMDb id; comments hang on TMDB ids.
+    if (tmdb == null && widget.malId == null && widget.imdbId != null) {
+      final r = await tmdbForImdb(widget.imdbId!);
+      if (r != null) {
+        tmdb = r.id;
+        film = !r.isTv;
+      }
+    }
+    if (!mounted) return;
+    final eps = _c.episodes;
+    final i = _c.state.currentIndex;
+    final ep = i >= 0 && i < eps.length ? eps[i] : null;
+    final profile = sl<ViewerProfileStore>().activeProfile;
+    final height = MediaQuery.sizeOf(context).height * 0.75;
+    // "EP 12" beside the title, like the native sheet; films have no number.
+    final n = ep?.number;
+    final epLabel = film || n == null
+        ? null
+        : 'EP ${n == n.roundToDouble() ? n.round() : n}';
+    final tab = CommentsTab(
+      target: CommentTarget(
+        type: widget.malId != null ? ProviderType.anime : ProviderType.movie,
+        malId: widget.malId,
+        tmdbId: tmdb,
+        isFilm: film,
+      ),
+      episodes: [(number: ep?.number, season: ep?.season)],
+      showChips: false,
+      sheetTabs: true,
+      profileId: profile.id,
+      isKids: profile.isKids,
+      signedIn: sl<AuthCubit>().state.isLoggedIn,
+    );
+    // Its own sheet, not _sheet: the menu card pads every side, and comments
+    // want to run edge to edge with the composer at the bottom.
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _m3Surface,
+      showDragHandle: true,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => SizedBox(
+        height: height,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+                child: Row(
+                  children: [
+                    Text(
+                      sheetContext.l10n.watchComments,
+                      style: AppText.title.copyWith(color: Colors.white),
+                    ),
+                    const Spacer(),
+                    if (epLabel != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          epLabel,
+                          style: AppText.caption.copyWith(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Comment guidelines',
+                      icon: const Icon(Icons.info_outline_rounded),
+                      color: AppColors.textSecondary,
+                      onPressed: () => showRulesSheet(
+                        sheetContext,
+                        sl<CommentsAccountCubit>(),
+                        readOnly: true,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      color: AppColors.textSecondary,
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  context.l10n.watchComments,
-                  style: AppText.title.copyWith(color: Colors.white),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.watchComingSoon,
-                  style: AppText.body.copyWith(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
+              ),
+              Expanded(child: tab),
+            ],
           ),
         ),
       ),
     );
+    // They may have posted: let the Comments card ask again.
+    if (mounted) setState(() => _commentsRev++);
   }
 
   Future<void> _setAutoplayNext(bool value) async {
@@ -3726,7 +4013,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       onFullscreen: fromGlass ? null : () => _enterFullscreen(portrait: true),
       onInteract: _bumpControls,
       decoderLabel: _shortDecoder(_c.decoderMode),
-      enhanceActive: sl<PlaybackPrefs>().videoShaderStyle != 'off',
+      enhanceActive: sl<PlaybackPrefs>().anime4kOn,
       onDecoder: _openDecoderSheet,
       onEnhance: _openEnhanceSheet,
       onColorProfile: _openColorProfileSheet,
@@ -3811,7 +4098,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         context,
         watched ? context.l10n.markedAsWatched : context.l10n.markedUnwatched,
       );
-      if (watched) {
+      // The user's own files never reach the trackers.
+      if (watched && !widget.sourceId.startsWith('local:')) {
         unawaited(
           phoneScrobbleOnLaunch(
             episode: ep,
@@ -4097,11 +4385,10 @@ class _PlayerScreenState extends State<PlayerScreen>
           sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy,
       positionStream: _c.player.stream.position,
       bufferStream: _c.player.stream.buffer,
-      loadingOverlay: _loadingBackdropBody(
-        state.torrentPhase ??
-            (state.loadingSources ? 'Finding streams…' : 'Starting playback…'),
-        thumb: _c.currentEpisode.thumbnail,
-      ),
+      // The video surface carries the card itself. This only tells the page that
+      // its title and buttons wait for the first picture.
+      loadingOverlay: const SizedBox.shrink(),
+      loadingCard: _card,
       previewSource: () {
         final uri = _c.previewUri;
         if (uri == null) return null;
@@ -4206,7 +4493,11 @@ class _PlayerScreenState extends State<PlayerScreen>
         setState(() => _watchSeason = seasonOf(_c.episodes[i]));
         _c.openEpisode(i);
       },
-      onComments: _openComingSoonSheet,
+      onComments: widget.sourceId.startsWith('local:')
+          ? null
+          : _openCommentsSheet,
+      loadCommentPreview: _commentPreview,
+      commentsRev: _commentsRev,
       onAutoplayChanged: _setAutoplayNext,
     );
   }
@@ -4221,6 +4512,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Lifts the route's 640 limit so a side-docked menu can reach the screen edge.
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       sheetAnimationStyle:
           portraitMotion && MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation
@@ -4308,15 +4601,14 @@ class _PlayerScreenState extends State<PlayerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Lifts the route's 640 limit so a side-docked menu can reach the screen edge.
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       sheetAnimationStyle:
           portraitMotion && MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation
           : null,
       builder: (_) {
         final surface = _SheetSurface(
-          blur: true,
-          opacity: 0.82,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           child: SafeArea(
             top: false,
             child: _AudioSubsSheet(
@@ -4400,11 +4692,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     final initialQuery = (widget.showTitle?.trim().isNotEmpty ?? false)
         ? widget.showTitle!.trim()
         : (widget.scrobbleTitle?.trim() ?? '');
+    final ep = _c.currentEpisode;
     showOnlineSubtitleSheet(
       context,
       initialQuery: initialQuery,
       imdbId: widget.imdbId,
       tmdbId: widget.tmdbId,
+      isTv: widget.tmdbIsTv,
+      season: widget.tmdbIsTv ? (seasonOf(ep) ?? 1) : null,
+      episode: widget.tmdbIsTv ? ep.number?.toInt() : null,
       onApply: (path) async {
         await _c.setSubtitleFromFile(path);
         _bumpControls();
@@ -4578,7 +4874,23 @@ class _PlayerScreenState extends State<PlayerScreen>
     return secs <= 0 ? null : '${(fw - prev) / secs}';
   }
 
-  Widget _loadingBackdropBody(String label, {String? thumb}) {
+  /// The loading card for [episode]. Every place that can be loading shows the same [_card] run.
+  Widget _episodeCard(String status, Episode? episode, {bool dimmed = false}) =>
+      EpisodeLoadingCard(
+        run: _card,
+        info: EpisodeCardInfo.of(
+          context,
+          show: widget.showTitle ?? '',
+          isMovie: widget.isMovie,
+          episode: episode,
+        ),
+        status: status,
+        artwork: _loadingArtwork(episode?.thumbnail),
+        speed: _ready ? _loadingSpeed : null,
+        dimmed: dimmed,
+      );
+
+  Widget _loadingArtwork(String? thumb) {
     final backdrop = (widget.loadingBackdrop ?? '').trim();
     final cover = (widget.cover ?? '').trim();
     final thumbnail = (thumb ?? '').trim();
@@ -4595,55 +4907,52 @@ class _PlayerScreenState extends State<PlayerScreen>
       );
     }
 
-    const background = ColoredBox(color: Colors.black);
     // Show backdrop first, then the episode frame, then the cover.
-    final art = artwork(
+    return artwork(
       backdrop,
       fallback: artwork(
         thumbnail == backdrop ? '' : thumbnail,
         fallback: artwork(
           cover == backdrop || cover == thumbnail ? '' : cover,
-          fallback: background,
+          fallback: const SizedBox.shrink(),
         ),
       ),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        background,
-        art,
-        // Light at the top, heavy at the bottom, so the logo and status stay
-        // legible while the artwork still reads.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, 0.35, 0.7, 1],
-              colors: [
-                Color(0x4D000000),
-                Color(0x99000000),
-                Color(0xCC000000),
-                Color(0xE6000000),
-              ],
-            ),
-          ),
-        ),
-        PlaybackLoadingTitle(
-          title: widget.showTitle ?? '',
-          logo: _loadingLogo,
-          status: label,
-          speed: _ready ? _loadingSpeed : null,
-        ),
-      ],
-    );
   }
 
+  /// The logo loader: shown while the episode list is still on the wire (Continue
+  /// Watching, history, search). The card takes over once the episode is known.
+  Widget _logoLoader(String status) => Stack(
+    fit: StackFit.expand,
+    children: [
+      const ColoredBox(color: Colors.black),
+      _loadingArtwork(null),
+      // Light at the top, heavy at the bottom, so the logo and status stay
+      // legible while the artwork still reads.
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0, 0.35, 0.7, 1],
+            colors: [
+              Color(0x4D000000),
+              Color(0x99000000),
+              Color(0xCC000000),
+              Color(0xE6000000),
+            ],
+          ),
+        ),
+      ),
+      PlaybackLoadingTitle(
+        title: widget.showTitle ?? '',
+        logo: _loadingLogo,
+        status: status,
+      ),
+    ],
+  );
+
   Widget _watchPageLoadingShell() {
-    final episodes = widget.episodes;
-    final initialThumb = episodes.isEmpty
-        ? null
-        : episodes[widget.startIndex.clamp(0, episodes.length - 1)].thumbnail;
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -4661,10 +4970,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _loadingBackdropBody(
-                        'Finding streams…',
-                        thumb: initialThumb,
-                      ),
+                      _logoLoader(context.l10n.playerCardFinding),
                       Positioned(
                         top: 6,
                         left: 6,
@@ -4785,7 +5091,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             ? const SizedBox.shrink()
             : Scaffold(
                 backgroundColor: Colors.black,
-                body: _loadingBackdropBody(context.l10n.loading),
+                body: _logoLoader(context.l10n.loading),
               ),
       );
     }
@@ -4833,7 +5139,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (_watchPageEnabled) return _watchPageLoadingShell();
       return Scaffold(
         backgroundColor: Colors.black,
-        body: _loadingBackdropBody('Loading…'),
+        body: _logoLoader(context.l10n.loading),
       );
     }
     // One tooltip style for everything in the player, set here rather than on
@@ -4900,17 +5206,14 @@ class _PlayerScreenState extends State<PlayerScreen>
               return _buildWatchPage(state);
             }
             if (state.loadingSources) {
-              return _loadingBackdropBody(
-                'Finding streams…',
-                thumb: _c.currentEpisode.thumbnail,
+              return _episodeCard(
+                context.l10n.playerCardFinding,
+                _c.currentEpisode,
               );
             }
             // Torrent source buffering: "Finding peers…" / "Buffering N%".
             if (state.torrentPhase != null) {
-              return _loadingBackdropBody(
-                state.torrentPhase!,
-                thumb: _c.currentEpisode.thumbnail,
-              );
+              return _episodeCard(state.torrentPhase!, _c.currentEpisode);
             }
             if (state.error != null) {
               return Center(
@@ -5415,7 +5718,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           onScreenshot: _captureScreenshot,
                           onEnhance: _openEnhanceSheet,
                           enhanceActive:
-                              sl<PlaybackPrefs>().videoShaderStyle != 'off',
+                              sl<PlaybackPrefs>().anime4kOn,
                           onColorProfile: _openColorProfileSheet,
                           ambientActive:
                               sl<PlaybackPrefs>().ambientPlayer ||

@@ -199,7 +199,7 @@ void main() {
                   ContinueWatchingRow(
                     history: [entry],
                     onSeeAll: () {},
-                    onResume: (e) => resumed = e,
+                    onResume: (e, _) => resumed = e,
                     onLongPress: (e) => longPressed = e,
                   ),
                 ],
@@ -258,7 +258,7 @@ void main() {
                   ContinueWatchingRow(
                     history: [entry],
                     onSeeAll: () {},
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                   ),
                 ],
@@ -285,7 +285,7 @@ void main() {
                   ContinueWatchingRow(
                     history: const [],
                     onSeeAll: () {},
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                   ),
                 ],
@@ -376,7 +376,7 @@ void main() {
             body: CustomScrollView(
               slivers: [
                 ContinueSection(
-                  onResume: (_) {},
+                  onResume: (_, _) {},
                   onLongPress: (_) {},
                   onSeeAll: () {},
                   onResumeReading: (_) {},
@@ -475,7 +475,7 @@ void main() {
             body: CustomScrollView(
               slivers: [
                 ContinueSection(
-                  onResume: (_) {},
+                  onResume: (_, _) {},
                   onLongPress: (_) {},
                   onSeeAll: () {},
                   onResumeReading: (_) {},
@@ -554,7 +554,7 @@ void main() {
               body: CustomScrollView(
                 slivers: [
                   ContinueSection(
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                     onSeeAll: () {},
                     onResumeReading: (_) {},
@@ -698,7 +698,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final before = observer.pushed.length;
-      expect(find.byType(MenuItemButton), findsNWidgets(4));
+      // Shuffle, Arrange tabs, Select and the sort options.
+      expect(find.byType(MenuItemButton), findsNWidgets(5));
       expect(find.text('Shuffle'), findsOneWidget);
       final shuffleMenuItem = find.ancestor(
         of: find.text('Shuffle'),

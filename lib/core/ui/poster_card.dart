@@ -12,6 +12,7 @@ import '../stremio/stremio_poster_shape.dart';
 import '../playback/playback_prefs.dart';
 
 import 'adaptive_layout.dart';
+import 'continue_card.dart';
 import 'saved_cover_mark.dart';
 import 'image_fade.dart';
 import '../aniyomi/aniyomi_image_provider.dart';
@@ -270,14 +271,48 @@ bool posterTitleInside(
   PosterCardScope.watch(context);
   return switch (_posterPrefs?.posterTitlePlacement ??
       PosterTitlePlacement.adaptive) {
-    PosterTitlePlacement.adaptive => item?.sourceId == 'stremio' ? false : wide,
+    PosterTitlePlacement.adaptive =>
+      item?.sourceId == 'stremio'
+          ? _stremioUsesLandscapeBanner(
+              item!,
+              landscape: posterLayout(context) == PosterCardLayout.wide,
+            )
+          : wide,
     PosterTitlePlacement.inside => true,
     PosterTitlePlacement.below => false,
   };
 }
 
+bool _stremioUsesLandscapeBanner(MediaItem item, {required bool landscape}) =>
+    landscape &&
+    item.banner?.trim().isNotEmpty == true &&
+    item.landscapePoster?.trim().isNotEmpty != true;
+
 class _PosterCardState extends State<PosterCard> {
   bool _pressed = false;
+  String? _artUrl;
+  Object? _paletteRequest;
+  String? _paletteUrl;
+  Color? _extractedColor;
+
+  void _schedulePalette(
+    String url,
+    Object? request,
+    Map<String, String>? headers,
+  ) {
+    if (request == null || request != _paletteRequest || _paletteUrl == url) {
+      return;
+    }
+    _paletteUrl = url;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || request != _paletteRequest || _paletteUrl != url) return;
+      final color = await PosterPaletteCache.load(url, headers);
+      if (!mounted || request != _paletteRequest || _paletteUrl != url) return;
+      if (color != _extractedColor) {
+        setState(() => _extractedColor = color);
+      }
+    });
+  }
 
   /// Set when a custom URL fails so the card sticks to the original poster.
   /// Cleared on any settings change so a new pattern is picked up at once.
@@ -345,9 +380,8 @@ class _PosterCardState extends State<PosterCard> {
         : widget.imageUrl;
     // The settings preview (surface == null) keeps the real artwork. Every
     // other caller opts into a surface so the per-surface toggles are honest.
-    final customArtUrl = _customArtFailed ||
-            widget.surface == null ||
-            widget.logoItem == null
+    final customArtUrl =
+        _customArtFailed || widget.surface == null || widget.logoItem == null
         ? null
         : CustomPosterSource.urlForItem(
             widget.logoItem!,
@@ -359,24 +393,25 @@ class _PosterCardState extends State<PosterCard> {
     // every overlay label for this card so nothing is drawn on top of it.
     final hideLabels = usingCustomArt && CustomPosterPrefs.hideLabelsOnCustom;
     final artUrl = customArtUrl ?? originalArtUrl;
-    final overlayTitle =
-        !hideLabels &&
-        (titleInside ||
-        (stremio &&
-            landscapeMode &&
-            (_posterPrefs?.posterTitlePlacement ??
-                    PosterTitlePlacement.adaptive) ==
-                PosterTitlePlacement.adaptive &&
-            widget.logoItem!.landscapePoster?.trim().isNotEmpty != true &&
-            widget.logoItem!.banner?.trim().isNotEmpty == true &&
-            artUrl == widget.logoItem!.banner));
+    final addonOverlay =
+        stremio &&
+        (_posterPrefs?.posterTitlePlacement ?? PosterTitlePlacement.adaptive) ==
+            PosterTitlePlacement.adaptive &&
+        _stremioUsesLandscapeBanner(
+          widget.logoItem!,
+          landscape: landscapeMode,
+        ) &&
+        artUrl == widget.logoItem!.banner;
+    final overlayTitle = !hideLabels && (titleInside || addonOverlay);
     final artFit = BoxFit.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final memW = (widget.cellWidth * dpr).round();
-    final aniSrcId =
-        !usingCustomArt && artUrl == widget.imageUrl ? _aniSrcId : null;
-    final mihonSrcId =
-        !usingCustomArt && artUrl == widget.imageUrl ? _mihonSrcId : null;
+    final aniSrcId = !usingCustomArt && artUrl == widget.imageUrl
+        ? _aniSrcId
+        : null;
+    final mihonSrcId = !usingCustomArt && artUrl == widget.imageUrl
+        ? _mihonSrcId
+        : null;
     // Only wire the press-scale handlers when this card is actually tappable.
     // On TV the card is wrapped in a TvFocusable and passed onTap: null — if we
     // still attached onTapDown/Up/Cancel they'd claim the tap in the gesture
@@ -398,59 +433,88 @@ class _PosterCardState extends State<PosterCard> {
     final showAdult =
         !hideLabels && prefs?.posterAdultBadge == true && widget.isAdult;
     final hasRightBadges = showGenre || showAdult;
-    final hasTopRightBadges =
+    final showQuality =
+        widget.qualityBadge != null && (prefs?.posterQualityBadge ?? true);
+    final showScore =
+        widget.scoreBadge != null &&
+        widget.qualityBadge == null &&
+        (prefs?.posterScoreBadge ?? true);
+    final showCount =
+        widget.topLeftBadge != null && (prefs?.posterBehindBadge ?? true);
+    final showDub =
+        widget.dubBadge != null && (prefs?.posterAudioBadge ?? true);
+    final hasTopRight =
         !hideLabels &&
-        (widget.topRightBadge != null ||
-            (widget.qualityBadge != null &&
-                (prefs?.posterQualityBadge ?? true)) ||
-            (widget.scoreBadge != null &&
-                widget.qualityBadge == null &&
-                (prefs?.posterScoreBadge ?? true)));
-    final hasTopLeftBadges =
-        !hideLabels &&
-        ((widget.topLeftBadge != null &&
-                (prefs?.posterBehindBadge ?? true)) ||
-            (widget.dubBadge != null && (prefs?.posterAudioBadge ?? true)));
+        (showQuality || showScore || widget.topRightBadge != null);
+    final hasTopLeft = !hideLabels && (showCount || showDub);
+    final hasBottomScrim = overlayTitle || hasBottomBadges || hasRightBadges;
+    final tinted = prefs?.posterBadgeStyle != PosterBadgeStyle.classic;
+    final needsPalette =
+        tinted &&
+        (hasTopRight || hasTopLeft || hasBottomScrim) &&
+        artUrl != null;
+    if (_artUrl != artUrl || needsPalette != (_paletteRequest != null)) {
+      _artUrl = artUrl;
+      _paletteRequest = needsPalette ? Object() : null;
+      _extractedColor = needsPalette ? PosterPaletteCache.lookup(artUrl) : null;
+      _paletteUrl = _extractedColor == null ? null : artUrl;
+    }
+    final paletteRequest = _paletteRequest;
+    final colors = tinted ? continueCardColorsFor(_extractedColor) : null;
+    final tight = widget.cellWidth < 120;
+    Widget tag(String text, {double? maxWidth}) =>
+        _PosterTag(text, maxWidth: maxWidth, colors: colors, tight: tight);
+
     final bottomBadges = Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
-        for (final tag in widget.tags)
-          _PosterTag(tag, maxWidth: widget.cellWidth - 22),
+        for (final label in widget.tags)
+          tag(label, maxWidth: widget.cellWidth - 22),
         if (prefs?.posterProgressBadge == true && widget.progressBadge != null)
-          _PosterTag(widget.progressBadge!, maxWidth: widget.cellWidth - 22),
+          tag(widget.progressBadge!, maxWidth: widget.cellWidth - 22),
       ],
     );
     Widget networkArtwork(String url, [Set<String> failedUrls = const {}]) {
       // A custom URL gets exactly one silent retry with the real poster. The
-      // retry runs inside the same CachedNetworkImage error callback, so the
-      // layout never changes and a 404/timeout is invisible to the user.
+      // retry runs inside the image error builder so the layout stays stable.
       final fallbackUrl =
           originalArtUrl != null &&
               originalArtUrl != url &&
               !failedUrls.contains(originalArtUrl)
           ? originalArtUrl
           : null;
-      return CachedNetworkImage(
-        imageUrl: url,
-        cacheManager: AppImageCache.manager,
-        httpHeaders: url == widget.imageUrl ? widget.headers : null,
-        memCacheWidth: memW,
+      final headers = url == widget.imageUrl ? widget.headers : null;
+      final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+      return Image(
+        image: ResizeImage.resizeIfNeeded(
+          memW,
+          null,
+          CachedNetworkImageProvider(
+            url,
+            cacheManager: AppImageCache.manager,
+            headers: headers,
+          ),
+        ),
         fit: artFit,
-        fadeInDuration: sl.isRegistered<AppMode>() && sl<AppMode>().isTv
-            ? Duration.zero
-            // Match [imageFadeIn]'s 250ms so cached-network and native-image
-            // cards settle at the same speed while scrolling a row.
-            : const Duration(milliseconds: 250),
-        fadeInCurve: Curves.easeOut,
-        placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
-        errorWidget: (_, _, _) {
+        gaplessPlayback: true,
+        frameBuilder: (context, child, frame, sync) {
+          if (frame != null) {
+            _schedulePalette(url, paletteRequest, headers);
+          }
+          if (sync || (isTv && frame != null)) return child;
+          return ColoredBox(
+            color: AppColors.surface2,
+            child: isTv ? null : imageFadeIn(context, child, frame, sync),
+          );
+        },
+        errorBuilder: (_, _, _) {
           final failed = {...failedUrls, url};
           if (fallbackUrl != null) {
             // Show the original art in this frame, then rebuild so its labels
             // come back and we stop retrying the broken custom URL.
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && !_customArtFailed) {
+              if (mounted && _artUrl == artUrl && !_customArtFailed) {
                 setState(() => _customArtFailed = true);
               }
             });
@@ -498,8 +562,7 @@ class _PosterCardState extends State<PosterCard> {
                         // going through CachedNetworkImage which can't pass CF.
                         Image(
                           // Resize to the cell's pixel width so a big cover
-                          // doesn't sit full-res in the image cache (matches the
-                          // memCacheWidth the non-native path already uses).
+                          // doesn't sit full-res in the image cache.
                           image: ResizeImage(
                             aniSrcId != null
                                 ? AniyomiImage(aniSrcId, artUrl)
@@ -507,7 +570,16 @@ class _PosterCardState extends State<PosterCard> {
                             width: memW,
                           ),
                           fit: artFit,
-                          frameBuilder: imageFadeIn,
+                          frameBuilder: (context, child, frame, sync) {
+                            if (frame != null) {
+                              _schedulePalette(
+                                artUrl,
+                                paletteRequest,
+                                widget.headers,
+                              );
+                            }
+                            return imageFadeIn(context, child, frame, sync);
+                          },
                           loadingBuilder: (_, child, progress) =>
                               progress == null
                               ? child
@@ -517,29 +589,43 @@ class _PosterCardState extends State<PosterCard> {
                         )
                       else
                         networkArtwork(artUrl),
-                      if (overlayTitle || hasBottomBadges || hasRightBadges)
-                        const DecoratedBox(
-                          decoration: BoxDecoration(gradient: _posterTextScrim),
+                      if (hasBottomScrim)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: colors == null
+                                ? _posterTextScrim
+                                : _tintedScrim(colors.scrimColor, top: false),
+                          ),
+                        ),
+                      if (colors != null && (hasTopLeft || hasTopRight))
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: _tintedScrim(
+                              colors.scrimColor,
+                              top: true,
+                            ),
+                          ),
                         ),
                       if (widget.markSaved && widget.logoItem != null)
                         SavedCoverMark(
                           item: widget.logoItem!,
-                          belowBadges: hasTopRightBadges || hasTopLeftBadges,
+                          belowBadges: hasTopRight || hasTopLeft,
                         ),
-                      if (hasTopRightBadges)
+                      if (hasTopRight)
                         Positioned(
                           top: 6,
                           right: 6,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (widget.qualityBadge != null &&
-                                  (prefs?.posterQualityBadge ?? true))
-                                _PosterTag(widget.qualityBadge!)
-                              else if (widget.scoreBadge != null &&
-                                  widget.qualityBadge == null &&
-                                  (prefs?.posterScoreBadge ?? true))
-                                _ScoreTag(widget.scoreBadge!),
+                              if (showQuality)
+                                tag(widget.qualityBadge!)
+                              else if (showScore)
+                                _ScoreTag(
+                                  widget.scoreBadge!,
+                                  colors: colors,
+                                  tight: tight,
+                                ),
                               if (widget.topRightBadge != null)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 4),
@@ -550,32 +636,30 @@ class _PosterCardState extends State<PosterCard> {
                             ],
                           ),
                         ),
-                      if (hasTopLeftBadges)
+                      if (hasTopLeft)
                         Positioned(
                           top: 6,
                           left: 6,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (widget.topLeftBadge != null &&
-                                  (prefs?.posterBehindBadge ?? true))
-                                _CountChip(widget.topLeftBadge!),
-                              if (widget.dubBadge != null &&
-                                  (prefs?.posterAudioBadge ?? true))
+                              if (showCount)
+                                _CountChip(
+                                  widget.topLeftBadge!,
+                                  colors: colors,
+                                  tight: tight,
+                                ),
+                              if (showDub)
                                 Padding(
                                   padding: EdgeInsets.only(
-                                    left:
-                                        widget.topLeftBadge != null &&
-                                            (prefs?.posterBehindBadge ?? true)
-                                        ? 4
-                                        : 0,
+                                    left: showCount ? 4 : 0,
                                   ),
-                                  child: _PosterTag(widget.dubBadge!),
+                                  child: tag(widget.dubBadge!),
                                 ),
                             ],
                           ),
                         ),
-                      if (overlayTitle || hasBottomBadges || hasRightBadges)
+                      if (hasBottomScrim)
                         Positioned(
                           left: 6,
                           bottom: 6,
@@ -605,8 +689,7 @@ class _PosterCardState extends State<PosterCard> {
                                             logoItem: widget.logoItem,
                                             width: widget.cellWidth - 12,
                                             maxHeight: wide ? 34 : 54,
-                                            addonOverlay:
-                                                stremio && !titleInside,
+                                            addonOverlay: addonOverlay,
                                           ),
                                         ),
                                     ],
@@ -618,13 +701,13 @@ class _PosterCardState extends State<PosterCard> {
                                 if (overlayTitle || hasBottomBadges)
                                   const SizedBox(width: 4),
                                 if (showGenre)
-                                  _PosterTag(
+                                  tag(
                                     widget.genres.first,
                                     maxWidth: widget.cellWidth * 0.3,
                                   ),
                                 if (showGenre && showAdult)
                                   const SizedBox(width: 3),
-                                if (showAdult) const _PosterTag('18+'),
+                                if (showAdult) tag('18+'),
                               ],
                             ],
                           ),
@@ -851,6 +934,76 @@ double posterGridAspect(BuildContext context) => posterCellAspect(
   ),
 );
 
+LinearGradient _tintedScrim(Color color, {required bool top}) => LinearGradient(
+  begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+  end: top ? Alignment.bottomCenter : Alignment.topCenter,
+  colors: [
+    color.withValues(alpha: top ? 0.52 : 0.96),
+    color.withValues(alpha: top ? 0.18 : 0.62),
+    color.withValues(alpha: 0),
+  ],
+  stops: top ? const [0, 0.12, 0.32] : const [0, 0.22, 0.48],
+);
+
+class _TintedPill extends StatelessWidget {
+  const _TintedPill(
+    this.text, {
+    required this.colors,
+    required this.tight,
+    this.maxWidth,
+    this.icon,
+    this.fontSize = 9,
+  });
+
+  final String text;
+  final ContinueCardColors colors;
+  final bool tight;
+  final double? maxWidth;
+  final IconData? icon;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontFamily: AppText.fontFamily,
+          fontFamilyFallback: AppText.fontFamilyFallback,
+          fontSize: fontSize,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.1,
+          color: colors.pillForeground,
+        ),
+      ),
+    );
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: tight ? 7 : 8,
+        vertical: tight ? 3 : 3.5,
+      ),
+      decoration: BoxDecoration(
+        color: colors.pillBackground,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: icon == null
+          ? label
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 10, color: colors.pillForeground),
+                const SizedBox(width: 2),
+                label,
+              ],
+            ),
+    );
+  }
+}
+
 /// Small frosted badge drawn over poster art (e.g. "SUB", "DUB", "MOVIE").
 /// The score chip. A star rather than a bare number: "8.6" alone on a poster
 /// reads as an episode count or a year just as easily as a rating.
@@ -858,7 +1011,9 @@ double posterGridAspect(BuildContext context) => posterCellAspect(
 /// Carried as 0-100 because that is what the catalogues agree on, shown out of
 /// 10 because that is what people read a rating as.
 class _ScoreTag extends StatelessWidget {
-  const _ScoreTag(this.score);
+  const _ScoreTag(this.score, {required this.colors, required this.tight});
+  final ContinueCardColors? colors;
+  final bool tight;
 
   /// 0-100, as [MediaItem.score].
   final int score;
@@ -867,6 +1022,15 @@ class _ScoreTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = colors;
+    if (palette != null) {
+      return _TintedPill(
+        _outOfTen,
+        colors: palette,
+        tight: tight,
+        icon: Icons.star_rounded,
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(4, 2, 5, 2),
       decoration: BoxDecoration(
@@ -899,11 +1063,17 @@ class _ScoreTag extends StatelessWidget {
 /// Proper rounded count chip (the behind badge, e.g. "3/12"): an accent pill
 /// that hugs its text — width follows the label, height stays compact.
 class _CountChip extends StatelessWidget {
-  const _CountChip(this.text);
+  const _CountChip(this.text, {required this.colors, required this.tight});
+  final ContinueCardColors? colors;
+  final bool tight;
   final String text;
 
   @override
   Widget build(BuildContext context) {
+    final palette = colors;
+    if (palette != null) {
+      return _TintedPill(text, colors: palette, tight: tight, fontSize: 11);
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -942,12 +1112,28 @@ class _CountChip extends StatelessWidget {
 }
 
 class _PosterTag extends StatelessWidget {
-  const _PosterTag(this.text, {this.maxWidth});
+  const _PosterTag(
+    this.text, {
+    this.maxWidth,
+    required this.colors,
+    required this.tight,
+  });
+  final ContinueCardColors? colors;
+  final bool tight;
   final String text;
   final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
+    final palette = colors;
+    if (palette != null) {
+      return _TintedPill(
+        text,
+        colors: palette,
+        tight: tight,
+        maxWidth: maxWidth,
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(

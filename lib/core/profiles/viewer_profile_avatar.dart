@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../cache/app_image_cache.dart';
 import '../ui/image_fade.dart';
+import '../ui/steady_gif.dart';
 import 'klipy_gif_service.dart';
 import 'profile_avatar_reference.dart';
 import 'viewer_profile.dart';
@@ -46,8 +47,8 @@ String? profilePhotoForFace({
   return profile.isDefault ? accountPhotoUrl : null;
 }
 
-/// Icon or account photo. Photos are circular by default; the launch picker
-/// can opt into rounded-square crops. Failed photos fall back to the icon.
+/// Icon or account photo, cropped to a circle. Failed photos fall back to the
+/// icon.
 class ProfileAvatarFace extends StatelessWidget {
   const ProfileAvatarFace({
     super.key,
@@ -55,7 +56,6 @@ class ProfileAvatarFace extends StatelessWidget {
     this.photoUrl,
     required this.iconSize,
     required this.photoDiameter,
-    this.photoBorderRadius,
     this.klipyGifService,
     this.fallback,
   });
@@ -64,7 +64,6 @@ class ProfileAvatarFace extends StatelessWidget {
   final String? photoUrl;
   final double iconSize;
   final double photoDiameter;
-  final BorderRadius? photoBorderRadius;
   final KlipyGifService? klipyGifService;
   final Widget? fallback;
 
@@ -99,7 +98,7 @@ class ProfileAvatarFace extends StatelessWidget {
         (photoDiameter * (MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1))
             .round();
     final image = Image(
-      image: ResizeImage(
+      image: SteadyGifImage(
         AppImageCache.imageProvider(url),
         width: decodeSize,
         height: decodeSize,
@@ -116,10 +115,7 @@ class ProfileAvatarFace extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Center(child: icon),
-          if (photoBorderRadius == null)
-            ClipOval(child: image)
-          else
-            ClipRRect(borderRadius: photoBorderRadius!, child: image),
+          ClipOval(child: image),
         ],
       ),
     );

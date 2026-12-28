@@ -31,8 +31,12 @@ class ResumeMark {
 
 /// Hive-backed per-(sourceId, episodeId) resume positions.
 class ResumeStore {
-  ResumeStore({String? Function()? currentProfileId})
+  ResumeStore({String? Function()? currentProfileId, this.onEpisodeFinished})
     : _currentProfileId = currentProfileId;
+
+  /// Called once, the moment an episode first plays through to the end (never
+  /// for hand-marked ones). Feeds the Stats activity log.
+  final void Function(Duration duration)? onEpisodeFinished;
 
   final String? Function()? _currentProfileId;
   String get _profileId => _currentProfileId?.call() ?? kDefaultProfileId;
@@ -65,16 +69,29 @@ class ResumeStore {
   ) async {
     if (IncognitoMode.on) return; // incognito: don't remember playback position
     final key = _key(sourceId, showId, episodeId);
-    final wasFinished = get(sourceId, showId, episodeId)?.finished ?? false;
-    final manuallyWatched = _box.get(key)?['markedWatched'] == true;
+    final prev = _box.get(key);
+    final manuallyWatched = prev?['markedWatched'] == true;
+    final wasFinished = _playedThrough(
+      (prev?['positionMs'] as num?)?.toInt() ?? 0,
+      (prev?['durationMs'] as num?)?.toInt() ?? 0,
+    );
+    final wasMarkFinished = get(sourceId, showId, episodeId)?.finished ?? false;
     await _box.put(key, {
       'positionMs': position.inMilliseconds,
       'durationMs': duration.inMilliseconds,
       if (manuallyWatched) 'markedWatched': true,
     });
     // Players save every few seconds; only watched/unwatched flips matter.
-    if ((get(sourceId, showId, episodeId)?.finished ?? false) != wasFinished) {
+    if ((get(sourceId, showId, episodeId)?.finished ?? false) !=
+        wasMarkFinished) {
       changes.value++;
+    }
+    // The user's own files aren't episodes, so they stay out of Stats.
+    if (!sourceId.startsWith('local:') &&
+        !manuallyWatched &&
+        !wasFinished &&
+        _playedThrough(position.inMilliseconds, duration.inMilliseconds)) {
+      onEpisodeFinished?.call(duration);
     }
     // Logged because its ABSENCE is the interesting case. The flush runs from
     // the player's dispose(), so when Android kills the app straight out of
@@ -86,6 +103,40 @@ class ResumeStore {
       '· $sourceId $episodeId',
     );
   }
+
+  /// One pass over this profile's marks: how many episodes were played to
+  /// the end, their total runtime in ms, and the `sourceId::showId` of every
+  /// title with at least one. Hand-marked episodes don't count, so the stats
+  /// can't be pumped by marking a whole season watched. Keys too long to read
+  /// back (hashed) still count, but can't name their title.
+  ({int count, int ms, Set<String> shows}) finishedSummary() {
+    if (!Hive.isBoxOpen(boxName)) return (count: 0, ms: 0, shows: <String>{});
+    final prefix = _profileId == kDefaultProfileId
+        ? ''
+        : profileScopePrefix(_profileId);
+    var count = 0;
+    var ms = 0;
+    final shows = <String>{};
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null || m['markedWatched'] == true) continue;
+      final dur = (m['durationMs'] as num?)?.toInt() ?? 0;
+      if (!_playedThrough((m['positionMs'] as num?)?.toInt() ?? 0, dur)) {
+        continue;
+      }
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.first.startsWith('local:')) continue;
+      count++;
+      ms += dur;
+      if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
+    }
+    return (count: count, ms: ms, shows: shows);
+  }
+
+  /// A 1 minute floor: a bogus 1 ms "duration" can't count as an episode.
+  static bool _playedThrough(int posMs, int durMs) =>
+      durMs >= 60000 && posMs >= durMs * 0.92;
 
   ResumeMark? get(String sourceId, String showId, String episodeId) {
     final raw = _box.get(_key(sourceId, showId, episodeId));

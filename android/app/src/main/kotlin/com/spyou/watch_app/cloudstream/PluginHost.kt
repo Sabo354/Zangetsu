@@ -43,6 +43,10 @@ import okhttp3.Interceptor
  */
 class PluginHost(private val context: Context) {
 
+    // Background workers build a PluginHost without the app UI; they must still
+    // honour the user's source proxy.
+    init { SourceHttpProxy.load(context) }
+
     // Absolute paths already loaded. Thread-safe: installs run on csExecutor
     // while read ops run on csReadPool, so both may touch this concurrently.
     private val loaded = Collections.synchronizedSet(HashSet<String>())
@@ -173,7 +177,7 @@ class PluginHost(private val context: Context) {
                 // Flags a challenge so the UI can offer a solve — see above.
                 .addNetworkInterceptor(cfChallengeInterceptor)
                 .addInterceptor(CloudStreamHlsFilter.responseCacheInterceptor)
-            app.baseClient = Doh.apply(b, dnsChoice()).build()
+            app.baseClient = SourceHttpProxy.apply(Doh.apply(b, dnsChoice())).build()
             android.util.Log.i("PluginHost", "cs client ready, dns=${dnsChoice()}")
         }.onFailure {
             // Never silently: when this throws, the client keeps NONE of the
@@ -783,17 +787,53 @@ class PluginHost(private val context: Context) {
         return removed
     }
 
+    private fun isRepoPlugin(fileId: String, tag: String, internalName: String): Boolean {
+        if (fileId.substringBefore('@') != internalName) return false
+        // 1 '@' = legacy "name@version"; tagged is "name@version@tag".
+        return fileId.count { it == '@' } == 1 || fileId.endsWith("@$tag")
+    }
+
+    /** Swap a repo's installed plugin for [newFile], which is already downloaded.
+     *  If the new one won't [load], the old one goes back, so a bad update never
+     *  costs the viewer a source. Returns whether the new one is in place. */
+    fun replacePlugin(
+        tag: String,
+        internalName: String,
+        newFile: File,
+        load: (File) -> Boolean,
+    ): Boolean {
+        val newId = newFile.nameWithoutExtension
+        if (loaded.contains(newFile.absolutePath) || dormant.containsKey(newId)) return true
+        val old = (synchronized(loaded) { loaded.map { File(it) } } + dormant.values)
+            .filter { isRepoPlugin(it.nameWithoutExtension, tag, internalName) && it.exists() }
+        val copies = mutableMapOf<File, File>()
+        try {
+            try {
+                for (f in old) copies[f] = f.copyTo(File(context.cacheDir, "${f.name}.old"), overwrite = true)
+            } catch (e: Exception) {
+                newFile.delete() // nothing swapped yet; don't leave both versions
+                throw e
+            }
+            deleteByRepoPlugin(tag, internalName)
+            if (load(newFile)) return true
+            newFile.delete()
+            for ((f, copy) in copies) {
+                copy.copyTo(f, overwrite = true)
+                load(f)
+            }
+            return false
+        } finally {
+            copies.values.forEach { it.delete() }
+        }
+    }
+
     /** Unregister + delete ONE plugin's cached `.cs3`(s) for a SPECIFIC repo:
      *  its `<internalName>@<version>@<tag>` files, plus any legacy un-tagged
      *  `<internalName>@<version>` file (so a pre-namespacing shared cache is
      *  cleaned up on uninstall). Repo-scoped — removing one repo's "MovieBox"
      *  leaves a different repo's "MovieBox" (a different tag) untouched. */
     fun deleteByRepoPlugin(tag: String, internalName: String): Int {
-        fun matches(fileId: String): Boolean {
-            if (fileId.substringBefore('@') != internalName) return false
-            // 1 '@' = legacy "name@version"; tagged is "name@version@tag".
-            return fileId.count { it == '@' } == 1 || fileId.endsWith("@$tag")
-        }
+        fun matches(fileId: String) = isRepoPlugin(fileId, tag, internalName)
         var removed = 0
         val providers = APIHolder.allProviders
         synchronized(providers) {

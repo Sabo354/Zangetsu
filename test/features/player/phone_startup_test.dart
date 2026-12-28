@@ -9,6 +9,7 @@ import 'package:hive/hive.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
+import 'package:watch_app/core/playback/filler_service.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/skip_service.dart';
@@ -64,7 +65,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'launch') {
         launchArgs = Map<String, dynamic>.from(call.arguments as Map);
-        launched.complete();
+        if (!launched.isCompleted) launched.complete();
       }
       return true;
     });
@@ -113,6 +114,124 @@ void main() {
     await sl.reset();
     await Hive.close();
     await dir.delete(recursive: true);
+  });
+
+  test('the saved quality is sent to the player as a height', () {
+    expect(launchArgs!['preferredQuality'], 1080);
+    expect(phoneQualityHeight('auto'), 0);
+    expect(phoneQualityHeight('highest'), -1);
+    expect(phoneQualityHeight('4K'), 2160);
+    expect(phoneQualityHeight('nonsense'), 0);
+  });
+
+  test('a quality picked in the player is remembered', () async {
+    final prefs = sl<PlaybackPrefs>();
+    final titles = sl<TitlePrefsStore>();
+    final session = launchArgs!['sessionId'];
+
+    await send('rememberQuality', {'sessionId': -1, 'quality': 480});
+    expect(prefs.defaultQuality, '1080p');
+
+    await send('rememberQuality', {'sessionId': session, 'quality': 720});
+    expect(titles.quality('source', 'https://show/title'), '720p');
+    expect(prefs.defaultQuality, '720p');
+
+    await send('rememberQuality', {'sessionId': session, 'quality': 0});
+    expect(titles.quality('source', 'https://show/title'), 'auto');
+    expect(prefs.defaultQuality, 'auto');
+  });
+
+  test('close, quality label and auto translate settings are sent', () {
+    expect(launchArgs!['closeConfirmation'], 'direct');
+    expect(launchArgs!['showQuality'], isFalse);
+    expect(launchArgs!['autoTranslateTo'], '');
+  });
+
+  test('swipe settings are sent, and Next is left alone by default', () {
+    expect(launchArgs!['gestureControls'], isTrue);
+    expect(launchArgs!['swipeSeek'], isTrue);
+    expect(launchArgs!.containsKey('nextEpisodes'), isFalse);
+  });
+
+  test('Next jumps past filler, but never past everything that is left', () {
+    Episode ep(double n, {bool filler = false}) =>
+        Episode(id: '$n', title: '', url: 'u$n', number: n, filler: filler);
+    final episodes = [ep(1), ep(2), ep(3, filler: true), ep(4), ep(5)];
+    expect(phoneNextEpisodes(episodes, {2}, skipFiller: false), isNull);
+    expect(phoneNextEpisodes(episodes, {2, 5}, skipFiller: true), [
+      3,
+      3,
+      3,
+      4,
+      5,
+    ]);
+  });
+
+  test(
+    'with filler skip on, the player and the preload agree on Next',
+    () async {
+      await send('playerClosed', {
+        'index': 0,
+        'positionMs': 0,
+        'durationMs': 0,
+      });
+      await playback;
+      await sl<PlaybackPrefs>().setAutoSkipFiller(true);
+      FillerService.instance.debugSeedCache(21, {2});
+      addTearDown(FillerService.instance.debugClearCache);
+      launchArgs = null;
+      resolved.clear();
+      playback = PhoneNativePlayer.play(
+        sourceId: 'source',
+        episodes: const [
+          Episode(id: '1', title: '', url: 'https://site/sub/1', number: 1),
+          Episode(id: '2', title: '', url: 'https://site/sub/2', number: 2),
+          Episode(id: '3', title: '', url: 'https://site/sub/3', number: 3),
+        ],
+        startIndex: 0,
+        resume: ResumeStore(),
+        resolveSources: (url) async {
+          resolved.add(url);
+          return const [];
+        },
+        showTitle: 'Title',
+        malId: 21,
+      );
+      for (var i = 0; launchArgs == null && i < 400; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(launchArgs!['nextEpisodes'], [2, 2, 3]);
+
+      await send('preheatNext', {'index': 0});
+      await Future<void>.delayed(Duration.zero);
+      expect(resolved, contains(endsWith('/3')));
+      expect(resolved, isNot(contains(endsWith('/2'))));
+    },
+  );
+
+  test('sound and speed are remembered for the show only', () async {
+    final prefs = sl<PlaybackPrefs>();
+    final titles = sl<TitlePrefsStore>();
+    final session = launchArgs!['sessionId'];
+    const show = 'https://show/title';
+    final speedBefore = prefs.defaultSpeed;
+    expect(launchArgs!['audioPreference'], '');
+    expect(launchArgs!['defaultSpeed'], speedBefore);
+
+    await send('rememberAudio', {'sessionId': -1, 'choice': 'en|'});
+    await send('rememberSpeed', {'sessionId': -1, 'speed': 2.0});
+    expect(titles.audioTrack('source', show), isNull);
+    expect(titles.speed('source', show), isNull);
+
+    await send('rememberAudio', {'sessionId': session, 'choice': 'en|dub'});
+    await send('rememberSpeed', {'sessionId': session, 'speed': 1.5});
+    expect(titles.audioTrack('source', show), 'en|dub');
+    expect(titles.speed('source', show), 1.5);
+    expect(prefs.defaultSpeed, speedBefore);
+
+    // Auto forgets the pick.
+    await send('rememberAudio', {'sessionId': session, 'choice': ''});
+    expect(titles.audioTrack('source', show), isNull);
   });
 
   test(

@@ -63,6 +63,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -103,7 +105,6 @@
     "keepDockExpanded",
     "keepDockExpandedSubtitle",
     "favourites",
-    "overview",
     "director",
     "writer",
     "allowNotificationsForAlerts",
@@ -258,7 +259,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "de": [
@@ -339,6 +342,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -400,7 +405,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -422,7 +426,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -634,7 +637,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "es": [
@@ -715,6 +720,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -776,7 +783,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -798,7 +804,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -1010,7 +1015,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "fr": [
@@ -1091,6 +1098,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -1152,7 +1161,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -1174,7 +1182,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -1386,7 +1393,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "id": [
@@ -1453,6 +1462,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -1493,7 +1504,6 @@
     "keepDockExpanded",
     "keepDockExpandedSubtitle",
     "favourites",
-    "overview",
     "director",
     "writer",
     "allowNotificationsForAlerts",
@@ -1648,7 +1658,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "it": [
@@ -1729,6 +1741,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -1790,7 +1804,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -1812,7 +1825,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -2024,7 +2036,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "ja": [
@@ -2105,6 +2119,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -2166,7 +2182,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -2188,7 +2203,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -2400,7 +2414,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "pt": [
@@ -2467,6 +2483,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -2507,7 +2525,6 @@
     "keepDockExpanded",
     "keepDockExpandedSubtitle",
     "favourites",
-    "overview",
     "director",
     "writer",
     "allowNotificationsForAlerts",
@@ -2662,7 +2679,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "tr": [
@@ -2729,6 +2748,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -2769,7 +2790,6 @@
     "keepDockExpanded",
     "keepDockExpandedSubtitle",
     "favourites",
-    "overview",
     "director",
     "writer",
     "allowNotificationsForAlerts",
@@ -2924,7 +2944,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "zh": [
@@ -3005,6 +3027,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -3066,7 +3090,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -3088,7 +3111,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -3300,7 +3322,9 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ],
 
   "zh_TW": [
@@ -3381,6 +3405,8 @@
     "tvDecoderSoftwareFirst",
     "inAppMiniPlayer",
     "inAppMiniPlayerSubtitle",
+    "listRemovalAnimation",
+    "animDisintegrate",
     "newEpisodeBadges",
     "comingSoonShort",
     "voiceSearchListening",
@@ -3442,7 +3468,6 @@
     "navTabsSwitcherWhy",
     "navTabsOpensOn",
     "searchMovesToHomeInZMode",
-    "overview",
     "director",
     "writer",
     "openInBrowserSubtitle",
@@ -3464,7 +3489,6 @@
     "downloadFinalizing",
     "zMode",
     "zModeSubtitle",
-    "metadata",
     "metadataSubtitle",
     "animeMetadata",
     "animeMetadataSubtitle",
@@ -3676,6 +3700,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "nuvioSearchPlugins",
+    "torboxInstantBadge"
   ]
 }

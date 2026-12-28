@@ -51,6 +51,13 @@ void main() {
     },
   );
 
+  test('TorBox filters come back, but not switched on', () async {
+    final torbox = await Hive.openBox('torbox_prefs');
+    await torbox.putAll({'enabled': true, 'minQuality': '1080p'});
+    final data = SettingsBackup().build();
+    expect(data['torbox_prefs'], {'minQuality': '1080p'});
+  });
+
   test('backs up viewer profile metadata', () async {
     final profile = {
       'id': 'default',
@@ -130,6 +137,7 @@ void _driftGuard() {
       'list_categories': 'library backup',
       'tracker_bindings': 'library backup',
       'my_list_series_groups': 'library backup',
+      'stats_activity': 'library backup',
       'reader_overrides': 'per-title, library-shaped',
       'chapter_downloads': 'downloads, not settings',
       'downloads': 'downloads, not settings',
@@ -137,10 +145,13 @@ void _driftGuard() {
       'logo_cache': 'cache',
       'provider_js_cache': 'cache',
       'episode_meta': 'cache',
+      'stats_genres': 'cache',
+      'stremio_home_cache': 'cache',
       'cf_clearance': 'cache',
       'genre_catalog': 'cache',
       // Icon URLs picked back up the next time a repo index is read.
       'source_icons': 'cache',
+      'source_origins': 'cache',
       'source_health': 'transient',
       'zmode_source_score': 'derived play counts, rebuilt from use',
       'updates': 'transient',

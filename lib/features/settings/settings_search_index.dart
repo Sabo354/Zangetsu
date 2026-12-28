@@ -21,6 +21,7 @@
 library;
 
 import '../../core/playback/playback_prefs.dart';
+import '../../core/update/update_service.dart';
 import '../../l10n/app_localizations.dart';
 import 'settings_hierarchy.dart';
 import 'settings_provider_search.dart';
@@ -28,6 +29,7 @@ import 'settings_provider_search.dart';
 /// Category rows that own a sub-page with searchable settings inside.
 abstract final class LeafParent {
   static const playback = 'playback';
+  static const torboxInstant = 'torboxInstant';
   static const reader = 'reader';
   static const appearance = 'appearance';
   static const privacy = 'privacy';
@@ -59,6 +61,13 @@ class SettingsLeaf {
 
 /// Every setting reachable one level below the category rows.
 final settingsLeaves = <SettingsLeaf>[
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxSignIn),
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxEnterKey),
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxTestConnection),
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxEnable),
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxExcludeP2p),
+  SettingsLeaf(LeafParent.torboxInstant, (l) => l.torboxPrepareLinks),
+
   // Playback → PlaybackSettingsScreen
   SettingsLeaf(
     LeafParent.playback,
@@ -253,6 +262,11 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.playerSheetSide,
+    keywords: 'menu sheet left right bottom position side player',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.playerUiStyle,
     keywords: 'classic nuvio larp glass dock player UI',
   ),
@@ -344,6 +358,11 @@ final settingsLeaves = <SettingsLeaf>[
     LeafParent.playback,
     (l) => l.portraitVideoEdgeToEdge,
     keywords: 'portrait video full width mini player',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.playerRespectNotch,
+    keywords: 'notch cutout camera safe area margins landscape',
   ),
   SettingsLeaf(
     LeafParent.playback,
@@ -484,6 +503,12 @@ final settingsLeaves = <SettingsLeaf>[
     LeafParent.appearance,
     (l) => l.animationStyle,
     keywords: 'transition motion',
+  ),
+
+  SettingsLeaf(
+    LeafParent.appearance,
+    (l) => l.listRemovalAnimation,
+    keywords: 'fade delete disintegrate thanos',
   ),
 
   // Advanced → PrivacySettingsScreen
@@ -645,6 +670,7 @@ Iterable<MobileSettingsResult> mobileSettingsLeaves(
   bool available(String id) => switch (id) {
     'defaultPlayer' ||
     'autoPlayerFallback' ||
+    'serverFailToast' ||
     'autoPictureInPicture' ||
     'androidNativeCache' ||
     'androidDiskCache' ||
@@ -655,7 +681,11 @@ Iterable<MobileSettingsResult> mobileSettingsLeaves(
     'megaSkipDuration' => prefs.megaSkip,
     'seekButtonDuration' => prefs.seekButtons,
     'translateSubtitlesTo' => prefs.autoTranslateSubtitles,
-    'anime4kGPUTier' => shadersReady && prefs.videoShaderStyle != 'off',
+    'animeUpscale' || 'animeSharpen' => android,
+    'animeSharpenMode' => android && prefs.animeSharpen,
+    'anime4kEnhancement' => !android,
+    'anime4kGPUTier' =>
+      !android && shadersReady && prefs.videoShaderStyle != 'off',
     'novelPaperPageTurn' => novelPaginated,
     'animationStyle' => listAnimations,
     'materialYou' => wallpaper,
@@ -809,9 +839,23 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         l.portraitVideoEdgeToEdge,
         'portrait video full width mini player',
       ),
+      (
+        'playerRespectNotch',
+        l.playerRespectNotch,
+        'notch cutout camera safe area margins landscape',
+      ),
+      (
+        'playerSheetSide',
+        l.playerSheetSide,
+        'menu sheet left right bottom position side',
+      ),
       ('ambientPlayer', l.ambientPlayer, 'glow portrait'),
       ('ambientLandscape', 'Ambient in landscape', 'glow fullscreen'),
-      ('defaultAspect', 'Default aspect ratio', 'fit zoom stretch fill video size'),
+      (
+        'defaultAspect',
+        'Default aspect ratio',
+        'fit zoom stretch fill video size',
+      ),
       ('orientationLock', l.orientationLock, 'rotate portrait landscape'),
     ],
     'display',
@@ -896,6 +940,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         l.opensubtitlesAPIKey,
         'subs download account opensubtitles',
       ),
+      ('subdlAPIKey', 'SubDL API key', 'subs search subdl key'),
       ('autoDownloadSubtitles', l.autoDownloadSubtitles, 'subs opensubtitles'),
     ],
     'downloads',
@@ -907,6 +952,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
     [
       ('defaultPlayer', l.defaultPlayer, 'external mpv android native vlc'),
       ('autoPlayerFallback', l.autoPlayerFallback, ''),
+      ('serverFailToast', l.serverFailToast, 'switch source error message'),
       ('videoDecoder', l.videoDecoder, 'hardware software codec'),
       ('videoRenderer', l.videoRenderer, 'output gpu vulkan'),
     ],
@@ -923,6 +969,9 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         'upscale shader glsl anime4k',
       ),
       ('anime4kGPUTier', l.anime4kGPUTier, 'upscale shader quality anime4k'),
+      ('animeUpscale', l.animeUpscale, 'anime4k upscale shader 1440p'),
+      ('animeSharpen', l.animeSharpen, 'anime4k sharpen shader lines'),
+      ('animeSharpenMode', l.animeSharpenMode, 'anime4k quality performance'),
     ],
     'anime4kEnhancement',
   ),
@@ -1045,6 +1094,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('reverseEpisodes', l.settingsReverseEpisodes, ''),
       ('listAnimations', l.animateLists, 'fade scroll animation'),
       ('animationStyle', l.animationStyle, 'transition motion'),
+      (
+        'listRemovalAnimation',
+        l.listRemovalAnimation,
+        'fade delete disintegrate thanos',
+      ),
     ],
     null,
   ),
@@ -1187,8 +1241,10 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
     null,
     [
       ('howItWorks', l.howItWorks, ''),
-      ('checkForUpdates', l.checkForUpdates, ''),
-      ('betaUpdates', l.betaUpdates, ''),
+      if (UpdateService.isSupported) ...[
+        ('checkForUpdates', l.checkForUpdates, ''),
+        ('betaUpdates', l.betaUpdates, ''),
+      ],
       ('supportTheApp', l.supportTheApp, ''),
       ('contributors', l.contributors, ''),
       ('website', l.website, ''),
@@ -1215,7 +1271,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       (
         'settingsNavigationStyle',
         l.settingsNavigationStyle,
-        'dock liquid glass',
+        'dock liquid glass material3 pill vibrate haptic',
       ),
       ('settingsGlassQuality', l.settingsGlassQuality, 'premium standard'),
       ('settingsGlassBlur', l.settingsGlassBlur, 'blur background'),
@@ -1302,6 +1358,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('settingsLandscapeSize', l.settingsLandscapeSize, ''),
       ('settingsTitlePlacement', l.settingsTitlePlacement, 'overlay title'),
       ('settingsTitleArtwork', l.settingsTitleArtwork, 'poster logo'),
+      (
+        'settingsPosterBadgeStyle',
+        l.settingsPosterBadgeStyle,
+        '${l.settingsPosterBadgeTinted} ${l.settingsPosterBadgeClassic}',
+      ),
       ('quality', l.quality, 'badge'),
       ('settingsPosterAudioLabel', l.settingsPosterAudioLabel, 'badge sub dub'),
       ('score', l.score, 'rating'),

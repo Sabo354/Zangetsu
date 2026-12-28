@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/di/injector.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_prefs.dart';
+import '../../core/download/download_service.dart';
 import '../../core/ui/settings_search_target.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
@@ -22,6 +23,23 @@ class _DownloadSettingsScreenState extends State<DownloadSettingsScreen> {
   final _prefs = sl<DownloadPrefs>();
   late int _parallel = _prefs.parallelDownloads;
   late int _connections = _prefs.connectionsPerDownload;
+  bool _liveSupported = false;
+  bool _liveEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveUpdates();
+  }
+
+  Future<void> _loadLiveUpdates() async {
+    final state = await DownloadService.liveUpdates();
+    if (!mounted) return;
+    setState(() {
+      _liveSupported = state.supported;
+      _liveEnabled = state.enabled;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +83,22 @@ class _DownloadSettingsScreenState extends State<DownloadSettingsScreen> {
                   _prefs.setConnectionsPerDownload(value.round()),
             ),
           ),
+          if (_liveSupported) ...[
+            SwitchListTile(
+              title: Text(context.l10n.downloadLiveUpdates),
+              subtitle: Text(context.l10n.downloadLiveUpdatesSubtitle),
+              value: _liveEnabled,
+              onChanged: (value) async {
+                await DownloadService.setLiveUpdates(value);
+                if (mounted) setState(() => _liveEnabled = value);
+              },
+            ),
+            ListTile(
+              title: Text(context.l10n.downloadLiveUpdatesSettings),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: DownloadService.openPromotionSettings,
+            ),
+          ],
         ],
       ),
     ];
