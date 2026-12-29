@@ -40,7 +40,8 @@ class SavedCoverMark extends StatelessWidget {
             color: saved ? Colors.black.withValues(alpha: 0.45) : null,
             padding: EdgeInsets.fromLTRB(6, belowBadges ? 30 : 6, 6, 0),
             alignment: Alignment.topLeft,
-            child: _chip(saved),
+            // Shrinks on a narrow cover rather than cutting the word off.
+            child: FittedBox(fit: BoxFit.scaleDown, child: _chip(saved)),
           ),
         );
       },
@@ -62,19 +63,16 @@ class SavedCoverMark extends StatelessWidget {
           color: Colors.white,
         ),
         const SizedBox(width: 3),
-        Flexible(
-          child: Text(
-            saved ? 'Gespeichert' : 'Andere Quelle',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AppText.fontFamily,
-              fontFamilyFallback: AppText.fontFamilyFallback,
-              fontSize: 10,
-              height: 1.1,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
+        Text(
+          saved ? 'Gespeichert' : 'Andere Quelle',
+          maxLines: 1,
+          style: TextStyle(
+            fontFamily: AppText.fontFamily,
+            fontFamilyFallback: AppText.fontFamilyFallback,
+            fontSize: 10,
+            height: 1.1,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
       ],

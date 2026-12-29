@@ -399,8 +399,11 @@ mixin MultiPickState<T extends StatefulWidget> on State<T> {
 
   void invertPicks() => setState(() {
     final before = Map.of(picked);
+    // Read before clearing: the merged search lists the picked source of a
+    // title, and falls back to its default one once nothing is picked.
+    final all = pickable;
     picked.clear();
-    for (final m in pickable) {
+    for (final m in all) {
       if (!before.containsKey(pickKey(m))) picked[pickKey(m)] = m;
     }
   });

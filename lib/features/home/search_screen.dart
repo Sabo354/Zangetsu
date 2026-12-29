@@ -48,6 +48,7 @@ import '../../l10n/ui_strings.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/row_skeleton.dart';
+import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/source_switcher.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
@@ -69,6 +70,7 @@ import '../search/bloc/search_event.dart';
 import '../search/bloc/search_state.dart';
 import '../search/search_target.dart';
 import '../search/duplicate_guard.dart';
+import '../search/merged_results.dart';
 import '../search/multi_pick.dart';
 
 part 'search_source_filter.dart';
@@ -379,8 +381,115 @@ class _SearchViewState extends State<_SearchView>
     with TickerProviderStateMixin, MultiPickState<_SearchView> {
   // Sabo: Mihon-style multi-select of search results.
   @override
-  List<MediaItem> get pickable =>
-      context.read<SearchBloc>().state.visibleResults;
+  List<MediaItem> get pickable {
+    final state = context.read<SearchBloc>().state;
+    if (!_mergesTitles(state)) return state.visibleResults;
+    return [for (final t in _merged(state)) _pickedIn(t) ?? t.preferred];
+  }
+
+  // ── Sabo: all-sources search, one entry per title ─────────────────────────
+  late bool _byTitle = _searchPrefs.groupByTitle;
+
+  /// Several sources are being searched, so the same title can turn up twice.
+  bool _allSources(SearchState state) =>
+      widget.scope == SearchScope.sources &&
+      widget.fixedSourceId == null &&
+      !state.currentSourceOnly;
+
+  bool _mergesTitles(SearchState state) => _allSources(state) && _byTitle;
+
+  /// Merged once per search state: picking titles rebuilds the list often.
+  SearchState? _mergedFor;
+  List<MergedTitle> _mergedTitles = const [];
+  List<MergedTitle> _merged(SearchState state) {
+    if (!identical(state, _mergedFor)) {
+      _mergedFor = state;
+      _mergedTitles = mergeByTitle(state.visibleResults);
+    }
+    return _mergedTitles;
+  }
+
+  MediaItem? _pickedIn(MergedTitle title) {
+    for (final m in title.items) {
+      if (isPicked(m)) return m;
+    }
+    return null;
+  }
+
+  void _toggleTitle(MergedTitle title) {
+    if (_pickedIn(title) == null) return togglePick(title.preferred);
+    setState(() {
+      for (final m in title.items) {
+        picked.remove(pickKey(m));
+      }
+    });
+  }
+
+  /// Logos by source id, read from the picker's list once per screen.
+  late final Map<String, String?> _sourceIcons = () {
+    try {
+      final b = categorizedSources();
+      return {
+        for (final rows in [b.anime, b.movies, b.nsfw, b.manga, b.novel])
+          for (final s in rows) s.id: s.icon,
+      };
+    } catch (_) {
+      return const <String, String?>{}; // cosmetic: letters instead of logos
+    }
+  }();
+
+  SourceLook _lookOf(String sourceId) {
+    String? lang;
+    try {
+      lang = sl<SourceRepository>().languageFor(sourceId);
+    } catch (_) {
+      // Cosmetic as well.
+    }
+    return (
+      name: _repo.displayName(sourceId),
+      icon: _sourceIcons[sourceId],
+      lang: lang,
+    );
+  }
+
+  Future<void> _openTitle(MergedTitle title) async {
+    if (title.items.length == 1) return _openDetail(title.lead);
+    final item = await showTitleSourcesSheet(
+      context,
+      title: title,
+      lookOf: _lookOf,
+    );
+    if (item != null && mounted) _openDetail(item);
+  }
+
+  Future<void> _changePickedSource(MergedTitle title) async {
+    final current = _pickedIn(title);
+    if (current == null) return;
+    final item = await showTitleSourcesSheet(
+      context,
+      title: title,
+      lookOf: _lookOf,
+      current: current,
+    );
+    if (item == null || !mounted || identical(item, current)) return;
+    setState(() {
+      picked.remove(pickKey(current));
+      picked[pickKey(item)] = item;
+    });
+  }
+
+  void _setByTitle(bool value) {
+    if (value == _byTitle) return;
+    setState(() => _byTitle = value);
+    _searchPrefs.setGroupByTitle(value);
+    // The per-source tabs and pills are gone in the title view, so nothing
+    // may stay narrowed by them.
+    if (value) {
+      context.read<SearchBloc>().add(
+        const SearchEcosystemChanged(SearchEcosystem.all),
+      );
+    }
+  }
 
   void _pickAdd() {
     if (!requireLogin(context, action: 'add to My List')) return;
@@ -949,7 +1058,12 @@ class _SearchViewState extends State<_SearchView>
                 _sourceLine(),
               // Control row — ecosystem tabs (or a result count once scoped to a
               // single source) on the left, sort + filter actions on the right.
-              _controlRow(modeSources),
+              BlocSelector<SearchBloc, SearchState, bool>(
+                selector: _allSources,
+                builder: (context, all) => all
+                    ? _allSourcesHeader(modeSources)
+                    : _controlRow(modeSources),
+              ),
               // What the catalogue is currently narrowed to, spelled out.
               // Arriving here from a genre or tag chip, the results are already
               // filtered before you have typed anything — without this the
@@ -960,11 +1074,13 @@ class _SearchViewState extends State<_SearchView>
               if (widget.scope == SearchScope.sources)
                 BlocBuilder<SearchBloc, SearchState>(
                   buildWhen: (previous, current) =>
-                      previous.query != current.query,
-                  builder: (context, state) =>
-                      _stremioSearch &&
-                          _stremioDiscover != null &&
-                          state.query.trim().isEmpty
+                      previous.query != current.query ||
+                      previous.currentSourceOnly != current.currentSourceOnly,
+                  builder: (context, state) => _mergesTitles(state)
+                      ? const SizedBox.shrink()
+                      : _stremioSearch &&
+                            _stremioDiscover != null &&
+                            state.query.trim().isEmpty
                       ? const SizedBox.shrink()
                       : _sourcePillsRow(),
                 ),
@@ -1263,9 +1379,225 @@ class _SearchViewState extends State<_SearchView>
                 ),
                 child: _filterAction(),
               ),
-          ],
+          ] else
+            BlocSelector<SearchBloc, SearchState, bool>(
+              selector: _allSources,
+              builder: (context, all) => !all
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 10),
+                      child: glass
+                          ? FloatingGlassActionGroup(
+                              children: [
+                                SizedBox(
+                                  width: 40,
+                                  child: Center(child: _filterAction()),
+                                ),
+                              ],
+                            )
+                          : _filterAction(),
+                    ),
+            ),
         ],
       ),
+    );
+  }
+
+  // ── Sabo: all-sources header (progress + view switch) ─────────────────────
+  Widget _allSourcesHeader(List<({String id, String name})> modeSources) {
+    return BlocBuilder<SearchBloc, SearchState>(
+      builder: (context, state) {
+        final done = state.status == SearchStatus.success;
+        if (!done && state.status != SearchStatus.loading) {
+          return const SizedBox.shrink();
+        }
+        final tabs = _byTitle || !done
+            ? const <SearchEcosystem>[]
+            : ecosystemTabsFor(modeSources.map((s) => s.id));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _progress(state),
+            if (done) _viewSwitch(),
+            if (tabs.length >= 3)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SizedBox(height: 40, child: _ecosystemTabs(state, tabs)),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// How many sources have answered so far. Ones the health check skipped
+  /// count as answered: they are listed as failed right away.
+  Widget _progress(SearchState state) {
+    final waiting = state.queriedSources
+        .where((id) => !state.respondedSources.contains(id))
+        .length;
+    final total = {...state.queriedSources, ...state.failedSources.keys}.length;
+    if (total == 0) return const SizedBox.shrink();
+    final answered = total - waiting;
+    final found = _byTitle ? _merged(state).length : state.totalCount;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$answered von $total Quellen durchsucht',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(fontSize: 12.5),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '$found ${_byTitle ? 'Titel' : 'Treffer'}',
+                style: AppText.caption.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: answered / total,
+              minHeight: 3,
+              color: AppColors.accent,
+              backgroundColor: AppColors.surface2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _viewSwitch() {
+    Widget half(String label, IconData icon, bool byTitle) {
+      final on = _byTitle == byTitle;
+      final color = on ? AppColors.textPrimary : AppColors.textSecondary;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            color: on ? AppColors.surface2 : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _setByTitle(byTitle),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 16, color: color),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          half('Nach Titel', Icons.auto_awesome_motion_rounded, true),
+          half('Nach Quelle', Icons.source_rounded, false),
+        ],
+      ),
+    );
+  }
+
+  /// The merged list: every title once, with the sources that have it.
+  Widget _mergedBody(
+    SearchState state,
+    List<MapEntry<String, SourceOutcome>> failed,
+  ) {
+    final titles = _merged(state);
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Stack(
+      children: [
+        ValueListenableBuilder<int>(
+          valueListenable: _myList.revision,
+          builder: (context, _, _) => ListView.separated(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              2,
+              12,
+              bottom + (picking ? 84 : 12),
+            ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            itemCount: titles.length + failed.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, i) {
+              if (i >= titles.length) {
+                final f = failed[i - titles.length];
+                return _failedSection(f.key, f.value);
+              }
+              final title = titles[i];
+              return MergedTitleCard(
+                key: ValueKey(pickKey(title.lead)),
+                title: title,
+                lookOf: _lookOf,
+                tags: {for (final m in title.items) ..._tagsFor(m)}.toList(),
+                picking: picking,
+                pickedItem: _pickedIn(title),
+                onTap: () => picking ? _toggleTitle(title) : _openTitle(title),
+                onLongPress: () => _toggleTitle(title),
+                onOpenSource: _openDetail,
+                onChangeSource: () => _changePickedSource(title),
+              );
+            },
+          ),
+        ),
+        if (picking)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottom + 14,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(52),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _pickAdd,
+              icon: const Icon(Icons.library_add_rounded, size: 20),
+              label: Text('${picked.length} Titel zur Liste hinzufügen'),
+            ),
+          ),
+      ],
     );
   }
 
@@ -2192,6 +2524,8 @@ class _SearchViewState extends State<_SearchView>
       return _noResults(state);
     }
 
+    if (_mergesTitles(state)) return _mergedBody(state, failed);
+
     // A single-source view reads best as the dense flat grid rather than one
     // lonely section: either an explicit chip selection, or only one source
     // returned and nothing else is still streaming in.
@@ -2280,6 +2614,7 @@ class _SearchViewState extends State<_SearchView>
   Widget _sectionHeader(
     String name,
     int count, {
+    String? sourceId,
     VoidCallback? onSeeAll,
     VoidCallback? onFilter,
     bool filterActive = false,
@@ -2303,6 +2638,14 @@ class _SearchViewState extends State<_SearchView>
             Expanded(
               child: Row(
                 children: [
+                  if (sourceId != null) ...[
+                    SourceIconTile(
+                      name: name,
+                      icon: _sourceIcons[sourceId],
+                      size: 26,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Flexible(
                     child: Text(
                       name,
@@ -2429,6 +2772,7 @@ class _SearchViewState extends State<_SearchView>
         _sectionHeader(
           g.sourceName,
           g.items.length,
+          sourceId: _stremioSearch ? null : g.sourceId,
           compact: _stremioSearch,
           onSeeAll: overflows ? () => _openSourceSeeAll(g) : null,
           onFilter: filter.onFilter,
@@ -2519,6 +2863,7 @@ class _SearchViewState extends State<_SearchView>
         _sectionHeader(
           g.sourceName,
           g.items.length,
+          sourceId: g.sourceId,
           onSeeAll: overflows ? () => _openSourceSeeAll(g) : null,
           onFilter: filter.onFilter,
           filterActive: filter.active,

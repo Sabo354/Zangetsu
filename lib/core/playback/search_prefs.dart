@@ -58,13 +58,12 @@ class SearchPrefs extends ChangeNotifier {
   }
 
   // ── Layout (the one Settings exposes) ─────────────────────────────────────
-  /// Default is [SearchLayout.vertical] — the grid most users expect and the
-  /// densest way to scan many results.
+  /// Default is [SearchLayout.horizontal]: several sources fit on one screen.
   SearchLayout get layout {
     final raw = _box.get(_layoutKey);
     return SearchLayout.values.firstWhere(
       (l) => l.name == raw,
-      orElse: () => SearchLayout.vertical,
+      orElse: () => SearchLayout.horizontal,
     );
   }
 
@@ -73,6 +72,12 @@ class SearchPrefs extends ChangeNotifier {
     await _box.put(_layoutKey, layout.name);
     notifyListeners();
   }
+
+  // ── Sabo: all-sources results per title or per source ─────────────────────
+  /// True (default): a title found in several sources is listed once.
+  bool get groupByTitle => _box.get('groupByTitle') != false;
+
+  Future<void> setGroupByTitle(bool value) => _box.put('groupByTitle', value);
 
   // ── Search scope (CloudStream-style "current source only") ────────────────
   /// When true, search queries ONLY the currently-active Home source instead of
