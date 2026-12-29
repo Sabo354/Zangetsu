@@ -5,6 +5,7 @@ import '../../core/models/watch_status.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/profiles/profile_scope.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/ui_strings.dart';
 import 'library_filter.dart';
 
 /// Lets the user put My List's tabs (All, Watching, Completed...) in their own
@@ -16,10 +17,15 @@ class ArrangeTabsScreen extends StatefulWidget {
     required this.reading,
     required this.categories,
     this.profileId = kDefaultProfileId,
+    this.hideStatuses = false,
   });
   final bool reading;
   final List<ListCategory> categories;
   final String profileId;
+
+  /// Leaves Reading / Completed / … out (manga: own categories only). Their
+  /// saved places are kept for the kinds that show them.
+  final bool hideStatuses;
 
   @override
   State<ArrangeTabsScreen> createState() => _ArrangeTabsScreenState();
@@ -31,7 +37,11 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
       'cat:${category.id}': category.name,
   };
   late final List<String> _ids = orderLibraryTabs(
-    [...defaultLibraryTabIds, ..._categories.keys],
+    [
+      for (final id in defaultLibraryTabIds)
+        if (!widget.hideStatuses || !id.startsWith('status:')) id,
+      ..._categories.keys,
+    ],
     (id) => id,
     profileId: widget.profileId,
   );
@@ -39,7 +49,8 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
   String _label(String id) => id == 'all'
       ? context.l10n.all
       : _categories[id] ??
-            shortLabelFor(
+            libraryStatusLabel(
+              context.l10n,
               WatchStatus.values.firstWhere((s) => 'status:${s.name}' == id),
               reading: widget.reading,
             );
@@ -58,10 +69,10 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: floatingGlassPageAppBar(
       AppBar(
-        title: const Text('Arrange tabs'),
+        title: const Text('Ordnen'),
         actions: [
           IconButton(
-            tooltip: 'Done',
+            tooltip: 'Fertig',
             onPressed: _done,
             icon: const Icon(Icons.check_rounded),
           ),
@@ -83,12 +94,12 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: 'Move up',
+              tooltip: 'Nach oben',
               icon: const Icon(Icons.keyboard_arrow_up_rounded),
               onPressed: i == 0 ? null : () => _move(i, i - 1),
             ),
             IconButton(
-              tooltip: 'Move down',
+              tooltip: 'Nach unten',
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
               onPressed: i == _ids.length - 1 ? null : () => _move(i, i + 1),
             ),

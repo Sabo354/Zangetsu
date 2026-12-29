@@ -88,6 +88,27 @@ void main() {
   });
 
   group('membership', () {
+    test('a bulk change adds and removes with one rebuild', () async {
+      final a = (await store.create('Fantasy'))!;
+      final b = (await store.create('Action'))!;
+      await store.setMembership(item('x'), a.id, true);
+      var rebuilds = 0;
+      store.revision.addListener(() => rebuilds++);
+
+      await store.changeMembershipsBulk({
+        for (final id in ['x', 'y'])
+          item(id): (add: {b.id}, remove: {a.id}),
+      });
+      expect(store.categoriesOf(item('x')), {b.id});
+      expect(store.categoriesOf(item('y')), {b.id});
+
+      await store.changeMembershipsBulk({
+        item('x'): (add: const {}, remove: {b.id}),
+      });
+      expect(store.categoriesOf(item('x')), isEmpty);
+      expect(rebuilds, 2);
+    });
+
     test('a title can be in several categories at once', () async {
       final a = (await store.create('Persona'))!;
       final b = (await store.create('Gym'))!;

@@ -107,6 +107,13 @@ class LibraryCategoryCounts {
   }
 }
 
+/// Tab / tile holding the titles that are in none of the shown categories.
+const uncategorizedTabId = 'uncategorized';
+
+/// Sabo: manga is filed into the user's own categories only; Reading, Planned,
+/// Completed… stay with anime (and novels).
+bool usesOwnCategoriesOnly(ContentMode mode) => mode == ContentMode.manga;
+
 /// The order My List's first tabs show in until the user rearranges them:
 /// Watching leads, then All, until the user arranges their tabs.
 const defaultLibraryTabIds = [

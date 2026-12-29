@@ -173,12 +173,14 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.more_vert_rounded));
     await t.pumpAndSettle();
-    await t.tap(find.text('Arrange tabs'));
+    await t.tap(find.text('Ordnen').last);
     await t.pumpAndSettle();
 
     expect(find.text('Manga list'), findsOneWidget);
     expect(find.text('Video list'), findsNothing);
     expect(find.text('Novel list'), findsNothing);
+    expect(find.text('Reading'), findsNothing);
+    expect(find.text('Completed'), findsNothing);
   });
 
   testWidgets('remove dissolves the card and closes the slot without residue', (

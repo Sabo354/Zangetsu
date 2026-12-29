@@ -72,6 +72,7 @@ import 'cubit/my_list_cubit.dart';
 import 'series_screen.dart';
 import 'cubit/tracker_list_cubit.dart';
 import 'arrange_tabs_screen.dart';
+import '../search/multi_pick.dart' show editPickedCategories;
 import 'library_filter.dart';
 import 'library_tabs.dart';
 import 'library_updates_screen.dart';
@@ -191,6 +192,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   /// mutually exclusive: the tab row holds both, and only one tab is active.
   String? _categoryFilter;
 
+  /// "Ohne Kategorie" is picked (manga only, see [usesOwnCategoriesOnly]).
+  bool _uncategorizedFilter = false;
+
   /// Null when the store isn't registered. Widget tests build this screen with
   /// a minimal DI set, and a library view is not worth an exception over an
   /// optional feature — no store simply means no categories.
@@ -291,6 +295,24 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     });
     // Unticking the last one ends the selection, like Mihon.
     if (_picked.isEmpty) _exitSelect();
+  }
+
+  /// Files every ticked title into categories at once.
+  Future<void> _categorizePicked() async {
+    // A stacked series card stands for all its titles.
+    final items = <String, MediaItem>{
+      for (final e in _picked.values)
+        for (final i in e is SeriesCardEntry ? e.memberItems : [e.item])
+          '${i.sourceId}::${i.id}': i,
+    };
+    final saved = await editPickedCategories(context, items.values.toList());
+    if (!saved || !mounted) return;
+    _exitSelect();
+    showGlobalSnack(
+      items.length == 1
+          ? 'Kategorien für 1 Titel gespeichert'
+          : 'Kategorien für ${items.length} Titel gespeichert',
+    );
   }
 
   Future<void> _deletePicked() async {
@@ -974,30 +996,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           ),
         if (isMyList)
           MenuItemButton(
-            onPressed: () async {
-              final mode = _selectedKind(context);
-              final entries = context.read<MyListCubit>().state;
-              final counts =
-                  _categoryCounts?.forEntries(entries, mode) ??
-                  const <String, int>{};
-              final categories = (_cats?.all() ?? const <ListCategory>[])
-                  .where(_categoryFitsKind(counts))
-                  .toList();
-              final profileId = _cats?.profileId ?? kDefaultProfileId;
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ArrangeTabsScreen(
-                    reading: mode.isReading,
-                    categories: categories,
-                    profileId: profileId,
-                  ),
-                ),
-              );
-              if (mounted) setState(() {});
-            },
+            onPressed: () => unawaited(_arrangeTabs(context)),
             style: _libraryMenuItemStyle(),
             leadingIcon: const Icon(Icons.swap_horiz_rounded, size: 18),
-            child: const Text('Arrange tabs'),
+            child: const Text('Ordnen'),
           ),
         // Own list only: a tracker's list is edited on the tracker.
         if (isMyList)
@@ -1067,6 +1069,28 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         icon: const Icon(Icons.more_vert_rounded, size: 18),
       ),
     );
+  }
+
+  Future<void> _arrangeTabs(BuildContext context) async {
+    final mode = _selectedKind(context);
+    final entries = context.read<MyListCubit>().state;
+    final counts =
+        _categoryCounts?.forEntries(entries, mode) ?? const <String, int>{};
+    final categories = (_cats?.all() ?? const <ListCategory>[])
+        .where(_categoryFitsKind(counts))
+        .toList();
+    final profileId = _cats?.profileId ?? kDefaultProfileId;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArrangeTabsScreen(
+          reading: mode.isReading,
+          categories: categories,
+          profileId: profileId,
+          hideStatuses: _cats != null && usesOwnCategoriesOnly(mode),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   ButtonStyle _libraryMenuItemStyle({
@@ -1851,10 +1875,6 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         .where((e) => mode.matchesProvider(e.item.type))
         .toList();
 
-    final presentStatuses = tabOrder
-        .where((s) => modeEntries.any((e) => e.status == s))
-        .toList();
-
     // Which list is on screen. Gates the category tabs and their filter, and
     // picks the sort defaults below — the tracker lists share this widget.
     final trackerState = context.read<TrackerListCubit>().state;
@@ -1862,6 +1882,28 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     final categoryCounts = isMyList
         ? (_categoryCounts?.forEntries(live, mode) ?? const <String, int>{})
         : const <String, int>{};
+
+    // Manga in the own list: only the user's categories, no Reading / Planned /
+    // Completed. Stored statuses are left alone, they are just not shown.
+    final ownOnly = isMyList && _cats != null && usesOwnCategoriesOnly(mode);
+    final presentStatuses = ownOnly
+        ? const <WatchStatus>[]
+        : tabOrder
+              .where((s) => modeEntries.any((e) => e.status == s))
+              .toList();
+    final categories = isMyList
+        ? (_cats?.all() ?? const <ListCategory>[])
+              .where(_categoryFitsKind(categoryCounts))
+              .toList()
+        : const <ListCategory>[];
+    // Checked against the categories on screen, so a title that is only in a
+    // hidden one (made for anime, say) still turns up somewhere.
+    final shownIds = {for (final c in categories) c.id};
+    bool uncategorized(MyListEntry e) =>
+        !(_cats?.categoriesOf(e.item).any(shownIds.contains) ?? false);
+    final uncategorizedCount = ownOnly
+        ? modeEntries.where(uncategorized).length
+        : 0;
 
     // The account's own list names first — a list created but not yet filled
     // still deserves a tab. Anything an entry claims to be in is unioned on
@@ -1889,9 +1931,27 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       for (final st in presentStatuses)
         LibraryTab(
           id: 'status:${st.name}',
-          label: shortLabelFor(st, reading: mode.isReading),
+          label: libraryStatusLabel(
+            context.l10n,
+            st,
+            reading: mode.isReading,
+          ),
           count: modeEntries.where((e) => e.status == st).length,
           test: (e) => e.status == st,
+          // Only where something is being watched: finished or planned titles
+          // would just show every episode never ticked off in the app.
+          badge:
+              isMyList &&
+                  mode == ContentMode.anime &&
+                  (st == WatchStatus.watching || st == WatchStatus.paused)
+              ? () => modeEntries
+                    .where((e) => e.status == st)
+                    .fold<int>(
+                      0,
+                      (n, e) =>
+                          n + (UnreadCounts.instance.unreadForEntry(e) ?? 0),
+                    )
+              : null,
         ),
       // User-made categories follow the statuses by default.
       // Long-press one to rename or delete it.
@@ -1899,17 +1959,23 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       // Only the ones that mean something for the kind on screen: a category
       // is not tied to a kind, so one made under Streaming used to appear
       // under Manga and Novel as an empty tab.
-      if (isMyList)
-        for (final c in (_cats?.all() ?? const <ListCategory>[]).where(
-          _categoryFitsKind(categoryCounts),
-        ))
-          LibraryTab(
-            id: 'cat:${c.id}',
-            label: c.name,
-            count: categoryCounts[c.id] ?? 0,
-            test: (e) => _cats?.isIn(e.item, c.id) ?? false,
-            onLongPress: () => _manageCategory(context, c),
-          ),
+      for (final c in categories)
+        LibraryTab(
+          id: 'cat:${c.id}',
+          label: c.name,
+          count: categoryCounts[c.id] ?? 0,
+          test: (e) => _cats?.isIn(e.item, c.id) ?? false,
+          onLongPress: () => _manageCategory(context, c),
+        ),
+      // Catches manga that only ever had a status, so none goes missing. Not
+      // part of the saved order, which keeps it last.
+      if (uncategorizedCount > 0)
+        LibraryTab(
+          id: uncategorizedTabId,
+          label: 'Ohne Kategorie',
+          count: uncategorizedCount,
+          test: uncategorized,
+        ),
       // AniList's own custom lists. Only ever non-empty on that tab — MAL and
       // Simkl have no such concept, and My List uses categories instead.
       if (!isMyList)
@@ -1991,6 +2057,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       tiled:
           LibraryLayoutPrefs.layout == LibraryLayout.tiles &&
           _query.trim().isEmpty,
+      sectioned: isMyList && mode == ContentMode.anime,
+      onArrange: () => unawaited(_arrangeTabs(context)),
+      badgeChanges: UnreadCounts.instance,
       coversFor: (view) => sortLibrary(
         modeEntries.where(view.test).toList(),
         ListSort.added,
@@ -2022,7 +2091,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           // a full row by itself, and anything visible there read as the card
           // flashing back. Resorting still snaps — the key below remounts the
           // grid, exactly like today's instant grid.
-          return AnimatedLibraryGrid<MyListEntry>(
+          final grid = AnimatedLibraryGrid<MyListEntry>(
             key: ValueKey('${view.id}|${viewSort.name}|$viewDesc'),
             items: shown,
             keyOf: _entryKey,
@@ -2059,6 +2128,13 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 ),
               );
             },
+          );
+          if (view.id != uncategorizedTabId) return grid;
+          return Column(
+            children: [
+              const _UncategorizedHint(),
+              Expanded(child: grid),
+            ],
           );
         },
       ),
@@ -2231,17 +2307,18 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (_cats != null)
+              IconButton(
+                tooltip: 'Kategorien ändern',
+                icon: const Icon(Icons.label_rounded),
+                color: AppColors.accent,
+                onPressed: n == 0 ? null : _categorizePicked,
+              ),
             IconButton(
               tooltip: 'Als gelesen markieren',
               icon: const Icon(Icons.done_all_rounded),
               color: AppColors.textSecondary,
               onPressed: n == 0 ? null : () => _markPicked(read: true),
-            ),
-            IconButton(
-              tooltip: 'Als ungelesen markieren',
-              icon: const Icon(Icons.remove_done_rounded),
-              color: AppColors.textSecondary,
-              onPressed: n == 0 ? null : () => _markPicked(read: false),
             ),
             IconButton(
               tooltip: 'Aus der Liste entfernen',
@@ -2467,6 +2544,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   /// The selection, in the same id space the tabs use.
   String get _selectedTabId {
     if (_categoryFilter != null) return 'cat:$_categoryFilter';
+    if (_uncategorizedFilter) return uncategorizedTabId;
     if (_customListFilter != null) return 'list:$_customListFilter';
     if (_statusFilter != null) return 'status:${_statusFilter!.name}';
     return 'all';
@@ -2478,6 +2556,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       _statusFilter = null;
       _categoryFilter = null;
       _customListFilter = null;
+      _uncategorizedFilter = id == uncategorizedTabId;
       if (id.startsWith('status:')) {
         final name = id.substring(7);
         _statusFilter = WatchStatus.values.firstWhere((s) => s.name == name);
@@ -2625,6 +2704,34 @@ String myListEmptyMessage(AppLocalizations l10n, ContentMode mode) =>
       ContentMode.manga => l10n.mangaYouAddAppearHere,
       ContentMode.novel => l10n.novelsYouAddAppearHere,
     };
+
+/// Note on top of "Ohne Kategorie": what it is and how to empty it.
+class _UncategorizedHint extends StatelessWidget {
+  const _UncategorizedHint();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        Icon(Icons.info_rounded, size: 20, color: AppColors.accent),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Text(
+            'Lange drücken und in eine Kategorie legen. Ist alles '
+            'einsortiert, verschwindet dieser Bereich.',
+            style: AppText.caption.copyWith(color: AppColors.textSecondary),
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Mihon-style round "continue reading" button on a library cover.
 class _ContinueButton extends StatelessWidget {

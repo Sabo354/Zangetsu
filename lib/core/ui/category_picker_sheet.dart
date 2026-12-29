@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../di/injector.dart';
 import '../models/media_item.dart';
 import '../playback/category_store.dart';
@@ -89,34 +90,35 @@ Future<void> showCategoryPicker(BuildContext context, MediaItem item) async {
 /// already taken — two tabs reading the same would be indistinguishable.
 Future<ListCategory?> promptNewCategory(
   BuildContext context,
-  CategoryStore store,
-) async {
+  CategoryStore store, {
+  String? kind,
+}) async {
   final controller = TextEditingController();
   final name = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
-      title: Text('New category', style: AppText.title),
+      title: Text(ctx.l10n.newCategory, style: AppText.title),
       content: TextField(
         controller: controller,
         autofocus: true,
         style: AppText.body.copyWith(color: AppColors.textPrimary),
-        decoration: const InputDecoration(hintText: 'Persona, Gym, …'),
+        decoration: InputDecoration(hintText: ctx.l10n.personaGym),
         onSubmitted: (v) => Navigator.pop(ctx, v),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
+          child: Text(ctx.l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, controller.text),
           style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
-          child: const Text('Create'),
+          child: Text(ctx.l10n.create),
         ),
       ],
     ),
   );
   if (name == null) return null;
-  return store.create(name);
+  return store.create(name, kind: kind);
 }

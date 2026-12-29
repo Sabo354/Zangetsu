@@ -37,6 +37,19 @@ extension ContentModeL10n on ContentMode {
       contentModeLabel(context.l10n, this);
 }
 
+/// Short watch-status name for My List's tabs and tiles, in the app language.
+String libraryStatusLabel(
+  AppLocalizations l10n,
+  WatchStatus status, {
+  required bool reading,
+}) => switch (status) {
+  WatchStatus.watching => reading ? l10n.statusReading : l10n.statusWatching,
+  WatchStatus.planning => l10n.statusPlanning,
+  WatchStatus.completed => l10n.statusCompleted,
+  WatchStatus.paused => l10n.statusPaused,
+  WatchStatus.dropped => l10n.statusDropped,
+};
+
 String contentModeLabel(AppLocalizations l10n, ContentMode mode) =>
     switch (mode) {
       ContentMode.anime => l10n.modeStreaming,

@@ -79,8 +79,8 @@ Future<void> showListStatusSheet(
       item.type == ProviderType.manga || item.type == ProviderType.novel;
 
   // Manga files titles into the user's own categories, not into the
-  // Reading/Completed/… statuses: the sheet lists the categories straight
-  // away and tucks the statuses behind a "⋮ Status" row. Anime keeps the
+  // Reading/Completed/… statuses: the sheet lists the categories only
+  // and shows no status. Anime keeps the
   // status-first sheet (its statuses pair with AniList).
   final categoriesFirst =
       item.type == ProviderType.manga && sl.isRegistered<CategoryStore>();
@@ -299,7 +299,7 @@ class ListStatusSheet extends StatefulWidget {
   });
 
   /// When set (manga), the sheet lists the user's categories inline as
-  /// checkboxes for this item and hides the statuses behind a "⋮ Status" row.
+  /// checkboxes for this item and leaves the statuses out.
   final MediaItem? categoryItem;
 
   /// Adds the item to My List (asking for login if needed) before a category
@@ -327,8 +327,6 @@ class ListStatusSheet extends StatefulWidget {
 }
 
 class _ListStatusSheetState extends State<ListStatusSheet> {
-  bool _statusesOpen = false;
-
   WatchStatus? get current => widget.current;
   bool get inList => widget.inList;
   bool get reading => widget.reading;
@@ -390,38 +388,10 @@ class _ListStatusSheetState extends State<ListStatusSheet> {
     ];
   }
 
-  /// The "⋮ Status" row that reveals Reading/Completed/… on demand.
-  Widget _statusToggleRow() {
-    void toggle() => setState(() => _statusesOpen = !_statusesOpen);
-    return _row(
-      onTap: toggle,
-      child: ListTile(
-        leading: const Icon(
-          Icons.more_vert_rounded,
-          color: AppColors.textSecondary,
-        ),
-        title: const Text('Status'),
-        subtitle: current == null
-            ? null
-            : Text(
-                labelFor(current!, reading: reading),
-                style: AppText.body.copyWith(color: AppColors.accent),
-              ),
-        trailing: Icon(
-          _statusesOpen
-              ? Icons.expand_less_rounded
-              : Icons.expand_more_rounded,
-          color: AppColors.textSecondary,
-        ),
-        onTap: toggle,
-      ),
-    );
-  }
-
   List<Widget> _statusRows(List<WatchStatus> statuses) => [
     for (var i = 0; i < statuses.length; i++)
                 _row(
-                  autofocus: i == 0 && !_categoriesFirst,
+                  autofocus: i == 0,
                   onTap: () => Navigator.pop(context, statuses[i]),
                   child: ListTile(
                     leading: Icon(
@@ -517,11 +487,6 @@ class _ListStatusSheetState extends State<ListStatusSheet> {
                     onTap: () => Navigator.pop(context, _kCategories),
                   ),
                 ),
-              ],
-              if (categoriesFirst) ...[
-                const Divider(height: 1, color: AppColors.hairline),
-                _statusToggleRow(),
-                if (_statusesOpen) ..._statusRows(statuses),
               ],
               if (inList) ...[
                 const Divider(height: 1, color: AppColors.hairline),

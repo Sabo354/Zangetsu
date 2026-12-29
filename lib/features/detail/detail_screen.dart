@@ -3501,7 +3501,10 @@ class _DetailViewState extends State<_DetailView>
                         // WatchStatus.watching, so My List and the trackers are
                         // untouched, and reading:false returns the plain label
                         // unchanged for anime.
-                        label: _status == null
+                        // Manga uses own categories only, so no status there.
+                        label:
+                            _status == null ||
+                                detail.type == ProviderType.manga
                             ? context.l10n.myList
                             : shortLabelFor(_status!, reading: isReading),
                         tooltip: _inMyList

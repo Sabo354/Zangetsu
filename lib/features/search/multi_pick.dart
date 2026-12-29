@@ -9,6 +9,7 @@ import '../../core/playback/library_index.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/category_picker_sheet.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../l10n/l10n.dart';
 
@@ -143,6 +144,134 @@ Future<bool> addPickedToLibrary(
               '${chosen.isEmpty ? '' : ' – Kategorien gesetzt'}'
         : '$added Titel zu deiner Liste hinzugefügt',
   );
+  return true;
+}
+
+/// Sabo: change the categories of titles already in My List, all at once. A
+/// dash means only some of them are in that category; it stays untouched unless
+/// tapped. Returns true once saved.
+Future<bool> editPickedCategories(
+  BuildContext context,
+  List<MediaItem> items,
+) async {
+  if (items.isEmpty) return false;
+  final store = sl<CategoryStore>();
+  final kinds = {for (final m in items) _kindOf(m)};
+  final current = {for (final m in items) m: store.categoriesOf(m)};
+  // Ticked / unticked by hand; everything else keeps what it has.
+  final changed = <String, bool>{};
+  bool fits(ListCategory c, MediaItem m) =>
+      c.kind == null || c.kind == _kindOf(m);
+  bool? valueOf(ListCategory c) {
+    final set = changed[c.id];
+    if (set != null) return set;
+    final able = items.where((m) => fits(c, m));
+    final n = able.where((m) => current[m]!.contains(c.id)).length;
+    return n == 0 ? false : (n == able.length ? true : null);
+  }
+
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (sheetCtx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        final cats = store
+            .all()
+            .where((c) => c.kind == null || kinds.contains(c.kind))
+            .toList();
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'Kategorien für ${items.length} Titel',
+                    style: AppText.title,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final c in cats)
+                      CheckboxListTile(
+                        value: valueOf(c),
+                        tristate: true,
+                        activeColor: AppColors.accent,
+                        title: Text(
+                          c.name,
+                          style: AppText.body.copyWith(
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        // Never back to the dash: a tap means all or none.
+                        onChanged: (_) => setLocal(
+                          () => changed[c.id] = valueOf(c) != true,
+                        ),
+                      ),
+                    ListTile(
+                      leading: Icon(Icons.add_rounded, color: AppColors.accent),
+                      title: Text(
+                        ctx.l10n.newCategory,
+                        style: AppText.body.copyWith(color: AppColors.accent),
+                      ),
+                      onTap: () async {
+                        final made = await promptNewCategory(
+                          ctx,
+                          store,
+                          kind: kinds.length == 1 ? kinds.first : null,
+                        );
+                        if (made == null || !ctx.mounted) return;
+                        setLocal(() => changed[made.id] = true);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Speichern'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  if (ok != true) return false;
+  final byId = {for (final c in store.all()) c.id: c};
+  await store.changeMembershipsBulk({
+    for (final m in items)
+      m: (
+        add: {
+          for (final e in changed.entries)
+            // A manga never lands in an anime-only category (and vice versa).
+            if (e.value && byId[e.key] != null && fits(byId[e.key]!, m)) e.key,
+        },
+        remove: {
+          for (final e in changed.entries)
+            if (!e.value) e.key,
+        },
+      ),
+  });
   return true;
 }
 

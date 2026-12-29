@@ -493,6 +493,65 @@ class CategoryStore {
     }());
   }
 
+  /// Puts every title of [items] into [add] and takes it out of [remove].
+  /// One batch write and one rebuild, like [addMembershipsBulk].
+  Future<void> changeMembershipsBulk(
+    Map<MediaItem, ({Set<String> add, Set<String> remove})> items,
+  ) async {
+    final profileId = _profileId;
+    final writes = <String, List<String>>{};
+    final emptied = <String>[];
+    final changes = <(MediaItem, String, bool)>[];
+    for (final MapEntry(key: item, value: change) in items.entries) {
+      final key = keyOf(item);
+      final ids = _idsFor(key);
+      final before = changes.length;
+      for (final id in change.add) {
+        if (ids.add(id)) changes.add((item, id, true));
+      }
+      for (final id in change.remove) {
+        if (ids.remove(id)) changes.add((item, id, false));
+      }
+      if (changes.length == before) continue;
+      if (ids.isEmpty) {
+        emptied.add(key);
+      } else {
+        writes[key] = ids.toList();
+      }
+    }
+    if (changes.isEmpty) return;
+    await _box.putAll(writes);
+    await _box.deleteAll(emptied);
+    revision.value++;
+    final r = _remote, uid = _uid;
+    if (r == null || uid == null) return;
+    unawaited(() async {
+      for (final (m, categoryId, member) in changes) {
+        try {
+          if (member) {
+            await r.addAssignment({
+              'user_key': uid,
+              if (profileId != kDefaultProfileId) 'profile_id': profileId,
+              'source_id': m.sourceId,
+              'item_id': m.id,
+              'category_id': categoryId,
+            });
+          } else {
+            await r.removeAssignment(
+              uid,
+              m.sourceId,
+              m.id,
+              categoryId,
+              profileId: _remoteProfileId(profileId),
+            );
+          }
+        } catch (e) {
+          debugPrint('[categories] bulk cloud push failed: $e');
+        }
+      }
+    }());
+  }
+
   /// Drops every assignment for a title — for when it leaves My List entirely.
   Future<void> clearFor(MediaItem m) async {
     if (_box.containsKey(keyOf(m))) {

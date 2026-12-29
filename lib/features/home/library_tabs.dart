@@ -19,6 +19,7 @@ class LibraryTab {
     required this.count,
     required this.test,
     this.onLongPress,
+    this.badge,
   });
 
   /// Stable across rebuilds, so the selected tab survives the list changing
@@ -31,6 +32,9 @@ class LibraryTab {
   final int count;
   final bool Function(MyListEntry) test;
   final VoidCallback? onLongPress;
+
+  /// Number in the tile's corner (unwatched episodes); null or 0 shows none.
+  final int? Function()? badge;
 }
 
 /// The status row and the grid it filters, as a real [TabBar]/[TabBarView]
@@ -50,6 +54,9 @@ class LibraryTabs extends StatefulWidget {
     this.onAdd,
     this.tiled = false,
     this.coversFor,
+    this.sectioned = false,
+    this.onArrange,
+    this.badgeChanges,
   });
 
   /// Tile layout (Settings → Appearance, per profile): one tile per list
@@ -58,6 +65,16 @@ class LibraryTabs extends StatefulWidget {
 
   /// Up to four titles of a list, for its tile's cover collage.
   final List<MediaItem> Function(LibraryTab)? coversFor;
+
+  /// Tile layout: status tiles first, the user's own categories below them,
+  /// each under its heading.
+  final bool sectioned;
+
+  /// Opens the ordering page from the section heading.
+  final VoidCallback? onArrange;
+
+  /// Refreshes the tiles' [LibraryTab.badge] numbers.
+  final Listenable? badgeChanges;
 
   final List<LibraryTab> tabs;
   final String selectedId;
@@ -77,7 +94,15 @@ class LibraryTabs extends StatefulWidget {
 
 class LibraryTabsState extends State<LibraryTabs>
     with TickerProviderStateMixin {
-  late TabController _c = _makeController();
+  late TabController _c;
+
+  // Not lazily: the tile layout never touches it, so its first use would be in
+  // dispose(), where a ticker can no longer be made.
+  @override
+  void initState() {
+    super.initState();
+    _c = _makeController();
+  }
 
   int get _wantedIndex {
     final i = widget.tabs.indexWhere((t) => t.id == widget.selectedId);
@@ -101,6 +126,14 @@ class LibraryTabsState extends State<LibraryTabs>
   @override
   void didUpdateWidget(LibraryTabs old) {
     super.didUpdateWidget(old);
+    // The open tile is gone (its last title was filed elsewhere): back to the
+    // overview, and don't jump into it again should it come back later.
+    if (widget.tiled &&
+        _openTileId != null &&
+        !widget.tabs.any((t) => t.id == _openTileId)) {
+      _openTileId = null;
+      widget.onOpenTileChanged?.call(null);
+    }
     // A tab appearing or disappearing (a status emptying out, a category made)
     // invalidates the controller's length, which is fixed at construction.
     if (widget.tabs.length != _c.length) {
@@ -259,35 +292,99 @@ class LibraryTabsState extends State<LibraryTabs>
         ),
       );
     }
+    if (widget.sectioned) return _buildSections();
     return GridView.builder(
       // Keep the tiles above / below the screen built, so scrolling back up
       // shows them at once instead of loading them again.
       cacheExtent: 3000,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: LibraryLayoutPrefs.tileColumns,
-        mainAxisSpacing: LibraryLayoutPrefs.tileColumns > 2 ? 10 : 14,
-        crossAxisSpacing: LibraryLayoutPrefs.tileColumns > 2 ? 10 : 14,
-        childAspectRatio: 3 / 4,
-      ),
+      gridDelegate: _tileGrid,
       itemCount: widget.tabs.length + (widget.onAdd != null ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i == widget.tabs.length) return _addTile();
-        final t = widget.tabs[i];
-        return _KeepTile(
-          key: ValueKey(t.id),
-          child: _LibraryListTile(
-          tab: t,
-          covers: widget.coversFor?.call(t) ?? const [],
-          onTap: () {
-            _setOpenTile(t.id);
-            if (t.id != widget.selectedId) widget.onSelected(t.id);
-          },
-        ),
-        );
-      },
+      itemBuilder: (context, i) =>
+          i == widget.tabs.length ? _addTile() : _tile(widget.tabs[i]),
     );
   }
+
+  SliverGridDelegate get _tileGrid {
+    final columns = LibraryLayoutPrefs.tileColumns;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns,
+      mainAxisSpacing: columns > 2 ? 10 : 14,
+      crossAxisSpacing: columns > 2 ? 10 : 14,
+      childAspectRatio: 3 / 4,
+    );
+  }
+
+  Widget _tile(LibraryTab t) => _KeepTile(
+    key: ValueKey(t.id),
+    child: _LibraryListTile(
+      tab: t,
+      covers: widget.coversFor?.call(t) ?? const [],
+      badgeChanges: widget.badgeChanges,
+      onTap: () {
+        _setOpenTile(t.id);
+        if (t.id != widget.selectedId) widget.onSelected(t.id);
+      },
+    ),
+  );
+
+  Widget _buildSections() {
+    final own = widget.tabs.where((t) => t.id.startsWith('cat:')).toList();
+    final status = widget.tabs.where((t) => !t.id.startsWith('cat:')).toList();
+    Widget grid(List<LibraryTab> tabs, {bool add = false}) => SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverGrid.builder(
+        gridDelegate: _tileGrid,
+        itemCount: tabs.length + (add ? 1 : 0),
+        itemBuilder: (context, i) =>
+            i == tabs.length ? _addTile() : _tile(tabs[i]),
+      ),
+    );
+    return CustomScrollView(
+      cacheExtent: 3000,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (status.isNotEmpty) ...[
+          _sectionTitle('Status', arrange: true),
+          grid(status),
+        ],
+        if (own.isNotEmpty || widget.onAdd != null) ...[
+          _sectionTitle('Meine Kategorien', arrange: status.isEmpty),
+          grid(own, add: widget.onAdd != null),
+        ],
+        const SliverPadding(padding: EdgeInsets.only(bottom: 120)),
+      ],
+    );
+  }
+
+  Widget _sectionTitle(String title, {required bool arrange}) =>
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: 44,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppText.title.copyWith(fontSize: 17),
+                  ),
+                ),
+                if (arrange && widget.onArrange != null)
+                  TextButton.icon(
+                    onPressed: widget.onArrange,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accent,
+                    ),
+                    icon: const Icon(Icons.swap_vert_rounded, size: 17),
+                    label: const Text('Ordnen'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget _addTile() => GestureDetector(
     onTap: widget.onAdd,
@@ -342,8 +439,10 @@ class _LibraryListTile extends StatelessWidget {
     required this.tab,
     required this.covers,
     required this.onTap,
+    this.badgeChanges,
   });
 
+  final Listenable? badgeChanges;
   final LibraryTab tab;
   final List<MediaItem> covers;
   final VoidCallback onTap;
@@ -370,6 +469,17 @@ class _LibraryListTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (tab.badge != null)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: badgeChanges == null
+                    ? _badge()
+                    : ListenableBuilder(
+                        listenable: badgeChanges!,
+                        builder: (_, _) => _badge(),
+                      ),
+              ),
             Positioned(
               left: LibraryLayoutPrefs.tileColumns > 2 ? 8 : 12,
               right: LibraryLayoutPrefs.tileColumns > 2 ? 8 : 12,
@@ -402,6 +512,28 @@ class _LibraryListTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _badge() {
+    final n = tab.badge!() ?? 0;
+    if (n <= 0) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      constraints: const BoxConstraints(minWidth: 22),
+      decoration: BoxDecoration(
+        color: AppColors.accent,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Text(
+        '$n',
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
