@@ -2032,19 +2032,18 @@ class _DetailViewState extends State<_DetailView>
         t == ProviderType.manga ||
         it == ProviderType.novel ||
         it == ProviderType.manga) {
-      // Same auto-add as the video path below — reading titles route out
-      // through this early return, so without this they never got it.
-      if (sl<AuthCubit>().state.isLoggedIn &&
+      // Sabo: reading a manga never saves it, whatever the auto-add setting
+      // says. It gets into the list only through the save sheet, so trying one
+      // out leaves no trace in "Ohne Kategorie". Novels keep the auto-add.
+      if (t != ProviderType.manga &&
+          it != ProviderType.manga &&
+          sl<AuthCubit>().state.isLoggedIn &&
           sl<PlaybackPrefs>().autoAddToMyList &&
           !IncognitoMode.on &&
           !_savedElsewhere &&
           !_myList.contains(widget.item)) {
         _myList.add(widget.item);
-        // Manga is filed by the user's own categories: reading a title must
-        // not drop it into "Reading". Novels keep the old auto-status.
-        if (t != ProviderType.manga && it != ProviderType.manga) {
-          _listStatus.setStatus(widget.item, WatchStatus.watching);
-        }
+        _listStatus.setStatus(widget.item, WatchStatus.watching);
       }
       _openReader(episodes, index, detail, peek: peek);
       return;

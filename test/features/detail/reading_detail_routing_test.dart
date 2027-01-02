@@ -50,6 +50,7 @@ import 'package:watch_app/features/detail/detail_screen.dart';
 import 'package:watch_app/features/player/player_screen.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
 import 'package:watch_app/features/reader/novel_reader_screen.dart';
+import 'package:watch_app/core/supabase/auth_user.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
 
 // ── Minimal stubs — no Hive, no platform channels, no network ───────────────
@@ -130,6 +131,9 @@ class _FakeTitlePrefs extends TitlePrefsStore {
 
   @override
   Future<void> setCategory(String s, String u, String c) async {}
+
+  @override
+  bool hasStremioPreference(String episodeUrl, String showUrl) => false;
 }
 
 class _FakeMyListStore implements MyListStore {
@@ -151,6 +155,26 @@ class _FakeMyListStore implements MyListStore {
 
   @override
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
+}
+
+class _RecordingMyListStore extends _FakeMyListStore {
+  final List<MediaItem> added = [];
+
+  @override
+  Future<void> add(MediaItem item) async => added.add(item);
+}
+
+class _RecordingListStatusStore extends _FakeListStatusStore {
+  final List<WatchStatus> set = [];
+
+  @override
+  Future<void> setStatus(MediaItem item, WatchStatus status) async =>
+      set.add(status);
+}
+
+class _AutoAddPrefs extends _FakePlaybackPrefs {
+  @override
+  bool get autoAddToMyList => true;
 }
 
 class _FakeListStatusStore implements ListStatusStore {
@@ -555,7 +579,7 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
 }
 
 class _FakeAuthCubit extends Cubit<AuthState> implements AuthCubit {
-  _FakeAuthCubit() : super(const AuthState());
+  _FakeAuthCubit([super.state = const AuthState()]);
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -733,6 +757,67 @@ void main() {
       expect(find.byType(NovelReaderScreen), findsOneWidget);
     },
   );
+
+  // Auto-add is on and the user is signed in: a manga that is only tried out
+  // must still stay out of My List. The novel shows the setup does auto-add.
+  for (final type in [ProviderType.manga, ProviderType.novel]) {
+    testWidgets('opening a ${type.name} chapter: auto-add to My List', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.runAsync(PlaybackPrefs.init);
+      final list = _RecordingMyListStore();
+      final statuses = _RecordingListStatusStore();
+      sl.unregister<MyListStore>();
+      sl.registerSingleton<MyListStore>(list);
+      sl.unregister<ListStatusStore>();
+      sl.registerSingleton<ListStatusStore>(statuses);
+      sl.unregister<PlaybackPrefs>();
+      sl.registerSingleton<PlaybackPrefs>(_AutoAddPrefs());
+      sl.unregister<AuthCubit>();
+      sl.registerSingleton<AuthCubit>(
+        _FakeAuthCubit(
+          const AuthState(
+            status: AuthStatus.authenticated,
+            user: AuthUser(id: 'u', name: 'u', email: 'u@example.com'),
+          ),
+        ),
+      );
+      final stub = _StubSourceRepository(_novelDetail.copyWith(type: type));
+      sl.registerSingleton<SourceRepository>(stub);
+      sl.registerSingleton<CatalogueRepository>(stub);
+      final observer = _RecordingNavigatorObserver();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [observer],
+          home: DetailScreen(
+            item: MediaItem(
+              id: _novelItem.id,
+              title: _novelItem.title,
+              url: _novelItem.url,
+              type: type,
+              sourceId: _novelItem.sourceId,
+            ),
+            initialTab: 1,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      final routes = observer.pushed.length;
+      await tester.tap(find.text('Read').first);
+      await tester.idle();
+
+      expect(observer.pushed.length, routes + 1, reason: 'reader opens');
+      final manga = type == ProviderType.manga;
+      expect(list.added, hasLength(manga ? 0 : 1));
+      expect(statuses.set, manga ? isEmpty : [WatchStatus.watching]);
+    });
+  }
 
   testWidgets(
     'a ReadStore mark resumes from the last-read chapter (not chapter 1) '
