@@ -89,9 +89,9 @@ class _AnimatedLibraryGridState<T> extends State<AnimatedLibraryGrid<T>> {
         _placing[key] = g.slot(from) - g.slot(i);
       }
     }
-    _placing.removeWhere(
-      (k, _) => !widget.items.any((item) => widget.keyOf(item) == k),
-    );
+    if (_placing.isEmpty) return;
+    final present = {for (final item in widget.items) widget.keyOf(item)};
+    _placing.removeWhere((k, _) => !present.contains(k));
   }
 
   @override

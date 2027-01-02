@@ -13,6 +13,8 @@ import '../models/media_item.dart';
 import '../playback/my_list.dart';
 import '../models/provider_info.dart';
 import '../playback/resume_store.dart';
+import '../profiles/profile_scope.dart';
+import '../profiles/viewer_profile.dart';
 import '../repository/catalogue_repository.dart';
 import '../zmode/zmode_ids.dart';
 import 'library_updates.dart';
@@ -38,8 +40,12 @@ class UpdateFailure {
 /// update right away while reading.
 class UnreadCounts extends ChangeNotifier {
   UnreadCounts._() {
-    ReadStore.changes.addListener(_onProgressChanged);
-    ResumeStore.changes.addListener(_onProgressChanged);
+    ReadStore.changes.addListener(
+      () => _onProgressChanged(ReadStore.changedShows),
+    );
+    ResumeStore.changes.addListener(
+      () => _onProgressChanged(ResumeStore.changedShows),
+    );
   }
 
   static final UnreadCounts instance = UnreadCounts._();
@@ -98,34 +104,44 @@ class UnreadCounts extends ChangeNotifier {
 
   /// Unread chapters (manga/novel) or unwatched episodes (anime/series) of
   /// one title. Null while the list is unknown.
-  // Counted values, reused until something changes (keeps library rebuilds
-  // cheap: no thousands of per-chapter lookups on every frame).
+  // Counted values, kept per title until that title changes (keeps library
+  // rebuilds cheap: reading one chapter recounts one title, not every chapter
+  // of the whole library).
   final Map<String, int?> _memo = {};
+  String? _memoProfile;
 
-  @override
-  void notifyListeners() {
-    _memo.clear();
-    super.notifyListeners();
-  }
+  // Same shape as the stores' changedShows: reading progress is filed under
+  // the title's id, watch progress under its url.
+  String _memoKey(MediaItem item) =>
+      '${item.sourceId}::${_isReading(item) ? item.id : item.url}';
 
   int? unreadFor(MediaItem item) {
-    final key = _key(item);
+    if (!supports(item)) return null;
+    final profile = sl.isRegistered<ViewerProfileStore>()
+        ? sl<ViewerProfileStore>().dataProfileId
+        : kDefaultProfileId;
+    if (profile != _memoProfile) {
+      _memo.clear();
+      _memoProfile = profile;
+    }
+    final key = _memoKey(item);
     if (_memo.containsKey(key)) return _memo[key];
     return _memo[key] = _countUnread(item);
   }
 
+  /// Stores a title's chapter / episode ids and drops its old count.
+  Future<void>? _store(MediaItem item, List<String> ids, int at) {
+    final written = _box?.put(_key(item), {'ids': ids, 'at': at});
+    _memo.remove(_memoKey(item));
+    return written;
+  }
+
   int? _countUnread(MediaItem item) {
-    if (!supports(item)) return null;
     final ids = _cachedIds(item);
     if (ids == null) return null;
-    if (_isReading(item)) {
-      final read = sl<ReadStore>();
-      return ids.where((id) => !read.finished(item.sourceId, item.id, id)).length;
-    }
-    final resume = sl<ResumeStore>();
-    return ids
-        .where((id) => !(resume.get(item.sourceId, item.url, id)?.finished ?? false))
-        .length;
+    return _isReading(item)
+        ? sl<ReadStore>().unfinishedCount(item.sourceId, item.id, ids)
+        : sl<ResumeStore>().unfinishedCount(item.sourceId, item.url, ids);
   }
 
   /// Same for a library row — a grouped series card sums its members.
@@ -215,11 +231,12 @@ class UnreadCounts extends ChangeNotifier {
       }
       _failedAt.remove(_key(item));
       _logNew(item, episodes);
-      await _box?.put(_key(item), {
-        'ids': [for (final e in episodes) e.id],
-        'at': DateTime.now().millisecondsSinceEpoch,
-      });
-      _notifySoon();
+      final ids = [for (final e in episodes) e.id];
+      // Most refreshes find the list as it was. Nothing on screen depends on
+      // the time stamp, so only a changed list redraws the library.
+      final changed = !listEquals(_cachedIds(item), ids);
+      await _store(item, ids, DateTime.now().millisecondsSinceEpoch);
+      if (changed) _notifySoon();
       return null;
     } catch (e) {
       _failedAt[_key(item)] = DateTime.now().millisecondsSinceEpoch;
@@ -465,12 +482,7 @@ class UnreadCounts extends ChangeNotifier {
     final old = _cachedIds(item);
     if (old != null && listEquals(old, list) && _isFresh(item)) return;
     _logNew(item, episodes);
-    unawaited(
-      _box!.put(_key(item), {
-        'ids': list,
-        'at': DateTime.now().millisecondsSinceEpoch,
-      }),
-    );
+    unawaited(_store(item, list, DateTime.now().millisecondsSinceEpoch));
     _notifySoon();
   }
 
@@ -489,13 +501,14 @@ class UnreadCounts extends ChangeNotifier {
     }
     if (writes.isEmpty) return;
     await box.putAll(writes);
+    _memo.clear();
     _notifySoon();
   }
 
   void seed(MediaItem item, List<String> ids) {
     if (!supports(item) || _box == null || ids.isEmpty) return;
     if (_cachedIds(item) != null) return;
-    unawaited(_box!.put(_key(item), {'ids': ids, 'at': 0}));
+    unawaited(_store(item, ids, 0));
     _notifySoon();
   }
 
@@ -512,7 +525,15 @@ class UnreadCounts extends ChangeNotifier {
     LibraryUpdates.instance.record(item, added);
   }
 
-  void _onProgressChanged() => _notifySoon();
+  void _onProgressChanged(Set<String> shows) {
+    // No titles named (a restored backup): count everything again.
+    if (shows.isEmpty) {
+      _memo.clear();
+    } else {
+      shows.forEach(_memo.remove);
+    }
+    _notifySoon();
+  }
 
   void _notifySoon() {
     _debounce?.cancel();

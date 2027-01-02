@@ -181,8 +181,7 @@ class LibraryUpdates extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _hiddenByCategory(LibraryUpdate u) {
-    final hidden = hiddenCategories;
+  bool _hiddenByCategory(LibraryUpdate u, Set<String> hidden) {
     if (hidden.isEmpty) return false;
     try {
       final cats = sl<CategoryStore>().categoriesOf(u.item);
@@ -203,17 +202,33 @@ class LibraryUpdates extends ChangeNotifier {
     return _cache!;
   }
 
+  // Rows never change once written, so each is decoded once. A library update
+  // adds them one title at a time, and re-reading all 1500 for every title
+  // made the screen stutter while it ran.
+  Map<String, LibraryUpdate?> _decoded = {};
+
   List<LibraryUpdate> _load(String pid) {
     final box = _box;
     if (box == null) return const [];
     final out = <LibraryUpdate>[];
+    final decoded = <String, LibraryUpdate?>{};
+    final hidden = hiddenCategories;
     for (final key in box.keys) {
-      if ('$key'.startsWith(_lastSeenKey)) continue;
-      final raw = box.get(key);
-      if (raw == null) continue;
-      final u = LibraryUpdate.fromMap(raw);
-      if (u != null && _mine(u, pid) && !_hiddenByCategory(u)) out.add(u);
+      final k = '$key';
+      if (k.startsWith(_lastSeenKey)) continue;
+      final LibraryUpdate? u;
+      if (_decoded.containsKey(k)) {
+        u = _decoded[k];
+      } else {
+        final raw = box.get(key);
+        u = raw == null ? null : LibraryUpdate.fromMap(raw);
+      }
+      decoded[k] = u;
+      if (u != null && _mine(u, pid) && !_hiddenByCategory(u, hidden)) {
+        out.add(u);
+      }
     }
+    _decoded = decoded;
     out.sort((a, b) {
       final byTime = b.foundAtMs.compareTo(a.foundAtMs);
       if (byTime != 0) return byTime;

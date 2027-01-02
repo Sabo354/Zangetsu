@@ -46,6 +46,16 @@ class ResumeStore {
   /// Bumped on every saved position / watched mark (library unread counter).
   static final ValueNotifier<int> changes = ValueNotifier(0);
 
+  /// The titles (`sourceId::showId`) behind the current [changes] bump, see
+  /// ReadStore.changedShows. Only valid inside the listener.
+  static Set<String> changedShows = const {};
+
+  static void _changed(Set<String> shows) {
+    changedShows = shows;
+    changes.value++;
+    changedShows = const {};
+  }
+
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) {
       await openBoxSafely<Map>(boxName);
@@ -84,7 +94,7 @@ class ResumeStore {
     // Players save every few seconds; only watched/unwatched flips matter.
     if ((get(sourceId, showId, episodeId)?.finished ?? false) !=
         wasMarkFinished) {
-      changes.value++;
+      _changed({'$sourceId::$showId'});
     }
     // The user's own files aren't episodes, so they stay out of Stats.
     if (!sourceId.startsWith('local:') &&
@@ -140,16 +150,34 @@ class ResumeStore {
 
   ResumeMark? get(String sourceId, String showId, String episodeId) {
     final raw = _box.get(_key(sourceId, showId, episodeId));
-    if (raw == null) return null;
-    final m = Map<String, dynamic>.from(raw);
-    return ResumeMark(
-      position: Duration(milliseconds: (m['positionMs'] as num?)?.toInt() ?? 0),
-      duration: Duration(milliseconds: (m['durationMs'] as num?)?.toInt() ?? 0),
-      // Absent on every mark written before this existed, which is the whole
-      // point of defaulting it: an old mark keeps being judged by position.
-      markedWatched: m['markedWatched'] == true,
-    );
+    return raw == null ? null : _markOf(raw);
   }
+
+  /// How many of [episodeIds] are not finished yet. Same answer as asking
+  /// [get] for each, but the profile is only looked up once.
+  int unfinishedCount(
+    String sourceId,
+    String showId,
+    Iterable<String> episodeIds,
+  ) {
+    final box = _box;
+    final profileId = _profileId;
+    final show = '$sourceId::$showId::';
+    var count = 0;
+    for (final id in episodeIds) {
+      final raw = box.get(profileScopedKey(profileId, hiveKey('$show$id')));
+      if (raw == null || !_markOf(raw).finished) count++;
+    }
+    return count;
+  }
+
+  static ResumeMark _markOf(Map m) => ResumeMark(
+    position: Duration(milliseconds: (m['positionMs'] as num?)?.toInt() ?? 0),
+    duration: Duration(milliseconds: (m['durationMs'] as num?)?.toInt() ?? 0),
+    // Absent on every mark written before this existed, which is the whole
+    // point of defaulting it: an old mark keeps being judged by position.
+    markedWatched: m['markedWatched'] == true,
+  );
 
   /// Mark an episode watched (or not) by hand, from the episode list.
   ///
@@ -166,7 +194,7 @@ class ResumeStore {
     final key = _key(sourceId, showId, episodeId);
     if (!watched) {
       await _box.delete(key);
-      changes.value++;
+      _changed({'$sourceId::$showId'});
       return;
     }
     final raw = _box.get(key);
@@ -181,6 +209,6 @@ class ResumeStore {
       'durationMs': (m['durationMs'] as num?)?.toInt() ?? 0,
       'markedWatched': true,
     });
-    changes.value++;
+    _changed({'$sourceId::$showId'});
   }
 }

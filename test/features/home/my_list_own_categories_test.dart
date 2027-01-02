@@ -18,8 +18,11 @@ import 'package:watch_app/core/models/watch_status.dart';
 import 'package:watch_app/core/playback/category_store.dart';
 import 'package:watch_app/core/playback/list_status_store.dart';
 import 'package:watch_app/core/playback/my_list.dart';
+import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/series_groups.dart';
 import 'package:watch_app/core/prefs/library_layout_prefs.dart';
+import 'package:watch_app/core/reading/read_store.dart';
+import 'package:watch_app/core/reading/unread_counts.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
 import 'package:watch_app/features/home/my_list_screen.dart';
@@ -193,6 +196,41 @@ void main() {
     final own = t.getTopLeft(find.text('Meine Kategorien')).dy;
     expect(own, greaterThan(status));
     expect(t.getTopLeft(find.text('Friends')).dy, greaterThan(own));
+  });
+
+  testWidgets('the unread number on a cover follows reading', (t) async {
+    for (final name in [
+      ReadStore.boxName,
+      ResumeStore.boxName,
+      UnreadCounts.boxName,
+    ]) {
+      await Hive.openBox<Map>(name, bytes: Uint8List(0));
+    }
+    final read = ReadStore();
+    sl.registerSingleton<ReadStore>(read);
+    sl.registerSingleton<ResumeStore>(ResumeStore());
+    const item = MediaItem(
+      id: 'Loose One',
+      title: 'Loose One',
+      url: '/x',
+      type: ProviderType.manga,
+      sourceId: 's',
+    );
+    (sl<MyListStore>() as _Store).items[1] = item;
+    await Hive.box<Map>(UnreadCounts.boxName).put('s::Loose One', {
+      'ids': ['1', '2', '3', '4', '5', '6', '7'],
+      'at': DateTime.now().millisecondsSinceEpoch,
+    });
+    await LibraryLayoutPrefs.setLayout(LibraryLayout.tiles);
+    await open(t, ContentMode.manga);
+    await t.tap(find.text('Ohne Kategorie'));
+    await t.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
+
+    await read.setRead('s', 'Loose One', '1', read: true);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('7'), findsNothing);
+    expect(find.text('6'), findsOneWidget);
   });
 
   testWidgets('tab layout leaves the status out for manga too', (t) async {
