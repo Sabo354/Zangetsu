@@ -41,6 +41,8 @@ import '../../core/stremio/stremio_library_badge.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/playback/list_status_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_font_prefs.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../core/tracker/tracker.dart';
@@ -1900,7 +1902,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     // hidden one (made for anime, say) still turns up somewhere.
     final shownIds = {for (final c in categories) c.id};
     bool uncategorized(MyListEntry e) =>
-        !(_cats?.categoriesOf(e.item).any(shownIds.contains) ?? false);
+        !_categoryIds(e).any(shownIds.contains);
     final uncategorizedCount = ownOnly
         ? modeEntries.where(uncategorized).length
         : 0;
@@ -1964,7 +1966,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           id: 'cat:${c.id}',
           label: c.name,
           count: categoryCounts[c.id] ?? 0,
-          test: (e) => _cats?.isIn(e.item, c.id) ?? false,
+          test: (e) => _categoryIds(e).contains(c.id),
           onLongPress: () => _manageCategory(context, c),
         ),
       // Catches manga that only ever had a status, so none goes missing. Not
@@ -2030,7 +2032,10 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     _selectable = modeEntries
         .where((e) => selectedView.test(e) && _matchesQuery(e))
         .toList();
-    if (isMyList) _editEntry = onMore;
+    if (isMyList) {
+      _editEntry = onMore;
+      _openOwn = onTap;
+    }
     final shuffleCandidates = modeEntries
         .where(
           (entry) =>
@@ -2116,15 +2121,31 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               // a fade-in. findChildIndexCallback on the grid makes the match.
               // Sabo: no entrance animation in the library — covers are on
               // the phone, they should just be there while scrolling.
-              return KeyedSubtree(
-                key: ValueKey('cell:${_entryKey(entry)}'),
-                child: _posterCell(
-                  entry,
-                  slide: slide,
-                  onTap: onTap,
-                  onMore: onMore,
-                  cellW: cellW,
-                  isMyList: isMyList,
+              Widget cell(SlideSpec slide, void Function(MediaItem) onTap) =>
+                  KeyedSubtree(
+                    key: ValueKey('cell:${_entryKey(entry)}'),
+                    child: _posterCell(
+                      entry,
+                      slide: slide,
+                      onTap: onTap,
+                      onMore: onMore,
+                      cellW: cellW,
+                      isMyList: isMyList,
+                    ),
+                  );
+              // Moving, crumbling and tracker cards are always built fresh.
+              if (!isMyList ||
+                  slide.from != Offset.zero ||
+                  _exiting.contains(_entryKey(entry))) {
+                return cell(slide, onTap);
+              }
+              return _reusedCell(
+                context,
+                entry,
+                cellW,
+                () => cell(
+                  SlideSpec(Offset.zero, () {}, duration: slide.duration),
+                  (item) => _openOwn?.call(item),
                 ),
               );
             },
@@ -2139,6 +2160,50 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         },
       ),
     );
+  }
+
+  /// Opens a title of the own list. Kept in a field because reused cells
+  /// outlive the build that made them.
+  void Function(MediaItem)? _openOwn;
+
+  /// Category ids of an own-list row, see [LibraryCategoryCounts.idsOf].
+  Set<String> _categoryIds(MyListEntry e) =>
+      _categoryCounts?.idsOf(e) ??
+      _cats?.categoriesOf(e.item) ??
+      const <String>{};
+
+  /// Finished own-list cells with what they were built from.
+  final _cells = <String, (Object, Widget)>{};
+
+  /// Hands the grid the very same widget while nothing on the card changed, so
+  /// Flutter skips it. The grid keeps hundreds of cards alive, and each tick
+  /// or chapter read used to rebuild all of them.
+  Widget _reusedCell(
+    BuildContext context,
+    MyListEntry entry,
+    double cellW,
+    Widget Function() build,
+  ) {
+    final counts = UnreadCounts.instance;
+    final key = _entryKey(entry);
+    final look = (
+      entry,
+      counts.badgeFor(entry),
+      counts.unreadFor(entry.item),
+      _selecting,
+      _picked.containsKey(key),
+      cellW,
+      AppColors.accent,
+      ThemeController.revision.value,
+      AppFontPrefs.revision.value,
+      context.l10n.localeName,
+      AnimationPrefs.fadeListRemovals,
+    );
+    final old = _cells[key];
+    if (old != null && old.$1 == look) return old.$2;
+    final cell = build();
+    _cells[key] = (look, cell);
+    return cell;
   }
 
   /// One library poster with its Thanos wrapper. The placement [slide] goes

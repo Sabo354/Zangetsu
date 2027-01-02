@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
 
 import '../../l10n/l10n.dart';
 import '../aniyomi/aniyomi_image_provider.dart';
+import '../hive/hive_key.dart';
+import '../hive/safe_box.dart';
 import '../mihon/mihon_image_provider.dart';
 import '../poster_source/custom_poster_prefs.dart';
 import '../theme/app_colors.dart';
@@ -209,30 +213,92 @@ class ContinueCard extends StatefulWidget {
 
   /// Clears the synchronous poster-colour cache; exposed for widget tests.
   @visibleForTesting
-  static void clearPaletteCache() => PosterPaletteCache._colors.clear();
+  static void clearPaletteCache() {
+    PosterPaletteCache._colors.clear();
+    PosterPaletteCache._colorless.clear();
+  }
 }
 
 /// Shared by poster cards and Continue Watching, including in-flight work.
+///
+/// Sabo: colours are kept on the phone. Reading one decodes the cover a second
+/// time and sorts its pixels on the UI thread, and a library larger than the
+/// old 200 entries did that again for every cover scrolled past.
 abstract final class PosterPaletteCache {
-  static const int _maxEntries = 200;
+  static const int _maxEntries = 2000;
+  static const int _maxStored = 6000;
+  static const String boxName = 'poster_palette';
+
+  /// Covers read at the same time. The rest wait their turn, so opening a full
+  /// page of new covers spreads the work over several frames.
+  static const int _parallel = 2;
+
   static final _colors = <String, Color>{};
   static final _pending = <String, Future<Color?>>{};
 
+  /// Covers without a usable colour (black and white art), for this run.
+  static final _colorless = <String>{};
+  static final _waiting = Queue<Completer<void>>();
+  static int _running = 0;
+
+  static Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
+
+  static Future<void> init() async {
+    if (!Hive.isBoxOpen(boxName)) await openBoxSafely(boxName);
+    final box = _box;
+    if (box != null && box.length > _maxStored) await box.clear();
+  }
+
   static Color? lookup(String url) {
-    final color = _colors.remove(url);
-    if (color != null) _colors[url] = color;
+    final color = _colors.remove(url) ?? _stored(url);
+    if (color != null) _remember(url, color);
     return color;
+  }
+
+  static Color? _stored(String url) {
+    final argb = _box?.get(hiveKey(url));
+    return argb is int ? Color(argb) : null;
+  }
+
+  static void _remember(String url, Color color) {
+    if (_colors.length >= _maxEntries) _colors.remove(_colors.keys.first);
+    _colors[url] = color;
+  }
+
+  static Future<Color?> _extract(
+    String url,
+    Map<String, String>? headers,
+  ) async {
+    if (_running >= _parallel) {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future; // the one that finished hands its place over
+    } else {
+      _running++;
+    }
+    try {
+      return await extractAdaptiveColor(url, headers);
+    } finally {
+      if (_waiting.isEmpty) {
+        _running--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
   }
 
   static Future<Color?> load(String url, Map<String, String>? headers) {
     final cached = lookup(url);
     if (cached != null) return Future.value(cached);
+    if (_colorless.contains(url)) return Future.value();
     return _pending.putIfAbsent(url, () async {
       try {
-        final color = await extractAdaptiveColor(url, headers);
-        if (color != null) {
-          if (_colors.length >= _maxEntries) _colors.remove(_colors.keys.first);
-          _colors[url] = color;
+        final color = await _extract(url, headers);
+        if (color == null) {
+          _colorless.add(url);
+        } else {
+          _remember(url, color);
+          unawaited(_box?.put(hiveKey(url), color.toARGB32()));
         }
         return color;
       } finally {

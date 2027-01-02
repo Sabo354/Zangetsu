@@ -1,5 +1,6 @@
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/hive_key.dart';
+import 'package:watch_app/core/reading/read_store.dart';
 
 /// Backs up the user's library — My List, watch history, manga/novel reading
 /// progress, episode positions, tracker match fixes, per-title reader settings
@@ -129,6 +130,8 @@ class LibraryBackup {
       asMap: false,
     );
     await _mergeStats(data['statsActivity']);
+    // Written past the stores, so the library's unread counts can't know.
+    ReadStore.changes.value++;
   }
 
   /// Daily tallies: when both sides have the same day, the fuller one wins. A

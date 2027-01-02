@@ -72,6 +72,14 @@ class LibraryCategoryCounts {
   List<MyListEntry>? _entries;
   final _byKind = <ContentMode, Map<String, int>>{};
   final _totals = <String, int>{};
+  final _ids = Map<MyListEntry, Set<String>>.identity();
+
+  /// Categories of [entry]. Every tab and tile asks this for every title on
+  /// each rebuild, so the answer is kept until the list or a category changes.
+  Set<String> idsOf(MyListEntry entry) {
+    _syncScope();
+    return _ids[entry] ??= store.categoriesOf(entry.item);
+  }
 
   void _syncScope() {
     final profile = store.profileId;
@@ -81,6 +89,7 @@ class LibraryCategoryCounts {
     _revision = revision;
     _byKind.clear();
     _totals.clear();
+    _ids.clear();
   }
 
   Map<String, int> forEntries(List<MyListEntry> entries, ContentMode kind) {
@@ -88,12 +97,13 @@ class LibraryCategoryCounts {
     if (!identical(entries, _entries)) {
       _entries = entries;
       _byKind.clear();
+      _ids.clear();
     }
     return _byKind.putIfAbsent(kind, () {
       final counts = <String, int>{};
       for (final entry in entries) {
         if (!kind.matchesProvider(entry.item.type)) continue;
-        for (final id in store.categoriesOf(entry.item)) {
+        for (final id in idsOf(entry)) {
           counts.update(id, (n) => n + 1, ifAbsent: () => 1);
         }
       }

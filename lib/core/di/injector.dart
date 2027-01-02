@@ -73,6 +73,7 @@ import '../stats/activity_log.dart';
 import '../stats/genre_cache.dart';
 import '../reading/read_history.dart';
 import '../reading/read_store.dart';
+import '../ui/continue_card.dart' show PosterPaletteCache;
 import '../cache/detail_disk_cache.dart';
 import '../reading/unread_counts.dart';
 import '../reading/library_updates.dart';
@@ -442,6 +443,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
   await ReadStore.init();
   await UnreadCounts.init();
+  await PosterPaletteCache.init();
   await DetailDiskCache.init();
   await LibraryUpdates.init();
   await ProfileSourceFilter.init();

@@ -31,6 +31,16 @@ class ReadStore {
   /// counter can refresh without polling.
   static final ValueNotifier<int> changes = ValueNotifier(0);
 
+  /// The titles (`sourceId::showId`) behind the current [changes] bump, so a
+  /// listener can recount those alone. Only valid inside the listener.
+  static Set<String> changedShows = const {};
+
+  static void _changed(Set<String> shows) {
+    changedShows = shows;
+    changes.value++;
+    changedShows = const {};
+  }
+
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) {
       await openBoxSafely<Map>(boxName);
@@ -100,7 +110,7 @@ class ReadStore {
     // so don't wake them for every position write — that rebuilt the
     // library mid-scroll and made the reader stutter.
     if (finished(sourceId, showId, chapterId) != wasMarkFinished) {
-      changes.value++;
+      _changed({'$sourceId::$showId'});
     }
     if (!sourceId.startsWith('local:') &&
         !wasMarkedRead &&
@@ -160,7 +170,7 @@ class ReadStore {
       m['pos'] = 0;
     }
     await _box.put(key, m);
-    changes.value++;
+    _changed({'$sourceId::$showId'});
   }
 
   /// Marks many chapters read in one batch write (backup import).
@@ -179,7 +189,7 @@ class ReadStore {
     }
     if (writes.isEmpty) return;
     await _box.putAll(writes);
-    changes.value++;
+    _changed({for (final c in chapters) '${c.sourceId}::${c.showId}'});
   }
 
   /// Marks many chapters unread in one batch write.
@@ -198,17 +208,39 @@ class ReadStore {
     }
     if (writes.isEmpty) return;
     await _box.putAll(writes);
-    changes.value++;
+    _changed({for (final c in chapters) '${c.sourceId}::${c.showId}'});
   }
 
-  bool finished(String sourceId, String showId, String chapterId) {
+  bool finished(String sourceId, String showId, String chapterId) =>
+      _finishedRow(_box.get(_key(sourceId, showId, chapterId)));
+
+  /// How many of [chapterIds] are not finished yet. Same answer as asking
+  /// [finished] for each, but the profile is only looked up once.
+  int unfinishedCount(
+    String sourceId,
+    String showId,
+    Iterable<String> chapterIds,
+  ) {
+    final box = _box;
+    final profileId = _profileId;
+    final show = '$sourceId::$showId::';
+    var count = 0;
+    for (final id in chapterIds) {
+      final raw = box.get(profileScopedKey(profileId, hiveKey('$show$id')));
+      if (!_finishedRow(raw)) count++;
+    }
+    return count;
+  }
+
+  static bool _finishedRow(Map? raw) {
+    if (raw == null) return false;
     // The hand-set flag wins: it is the only signal for a chapter that was
     // never opened.
-    final raw = _box.get(_key(sourceId, showId, chapterId));
-    if (raw is Map && raw['read'] == true) return true;
-    final mark = get(sourceId, showId, chapterId);
-    if (mark == null) return false;
-    return _readByPosition(mark.pos, mark.total);
+    if (raw['read'] == true) return true;
+    return _readByPosition(
+      (raw['pos'] as num?)?.toInt() ?? 0,
+      (raw['total'] as num?)?.toInt() ?? 0,
+    );
   }
 
   /// One pass over this profile's positions: how many chapters were read to
