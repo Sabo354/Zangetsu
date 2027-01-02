@@ -11,7 +11,6 @@ import 'package:watch_app/core/mihon/mihon_extension_service.dart';
 import 'package:watch_app/core/mihon/mihon_manager.dart';
 import 'package:watch_app/core/mihon/mihon_provider.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
-import 'package:watch_app/core/profiles/profile_scope.dart';
 import 'package:watch_app/core/profiles/profile_source_filter.dart';
 import 'package:watch_app/core/profiles/profile_sources.dart';
 import 'package:watch_app/core/profiles/viewer_profile.dart';
