@@ -218,6 +218,54 @@ class ProfileSources {
     });
   }
 
+  /// Put many sources (and the repos they come from) on [to]'s own list in one
+  /// write: [keys] is namespace -> keys already installed on this device. A
+  /// profile that was on the main profile's sources gets its own list by this.
+  ///
+  /// [release] names those that also leave the active profile's list. Nothing
+  /// is ever deleted: [to] has them afterwards. Ignored while the active
+  /// profile is on the main list, which isn't its to change.
+  Future<void> assign(
+    Map<String, Set<String>> keys, {
+    required String to,
+    Map<String, Set<String>> release = const {},
+  }) {
+    final me = effective();
+    final mayRelease = !isLocked && me != to;
+    return _serial(() async {
+      for (final MapEntry(key: ns, value: wanted) in keys.entries) {
+        if (wanted.isEmpty) continue;
+        final owners = _read('owners:$ns');
+        final off = _read('off:$ns');
+        for (final key in wanted) {
+          final recorded = owners[key];
+          final next = {
+            // No record means the main profile's.
+            ...recorded == null || recorded.isEmpty
+                ? const [kDefaultProfileId]
+                : recorded,
+            to,
+          };
+          // Something picked by hand should be on over there.
+          off[key]?.remove(to);
+          if (mayRelease && (release[ns]?.contains(key) ?? false)) {
+            next.remove(me);
+            off[key]?.remove(me);
+          }
+          if (off[key]?.isEmpty ?? false) off.remove(key);
+          owners[key] = next.toList();
+        }
+        await _put('off:$ns', off);
+        await _put('owners:$ns', owners);
+      }
+      if (usesPrimary(to)) {
+        await _box.put('uses:$to', false);
+        await _box.delete('banner:$to');
+      }
+      revision.value++;
+    });
+  }
+
   /// The urls in [all] that the active profile has (its own list, or the main
   /// profile's when it uses primary).
   List<String> ownedOf(String ns, Iterable<String> all) => [

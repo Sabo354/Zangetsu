@@ -934,6 +934,19 @@ class CloudStreamManager extends ChangeNotifier {
       ? pluginKey(p.sourcePlugin!)
       : p.sourceId;
 
+  /// Installed source id -> its key in the profiles' lists, plugin name and
+  /// repo url ('' when no added repo matches).
+  Map<String, ({String key, String internalName, String repoUrl})>
+  get ownership => {
+    for (final g in repoGroupsAll)
+      for (final s in g.sources)
+        s.sourceId: (
+          key: _ownKey(s),
+          internalName: (s.sourcePlugin ?? '').split('@').first,
+          repoUrl: g.url,
+        ),
+  };
+
   bool _owned(CloudStreamProvider p) =>
       profiles == null || profiles!.isVisible(ProfileSources.nsCs, _ownKey(p));
 

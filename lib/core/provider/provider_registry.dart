@@ -222,6 +222,27 @@ class ProviderRegistry {
     ];
   }
 
+  Set<String>? _foreignIds;
+  int? _foreignKey;
+
+  /// Source ids that are loaded for some other profile only. The runtime is
+  /// shared, so lists built from it have to leave these out. Cached: search
+  /// asks on every query, and reading the box parses every entry.
+  Set<String> get foreignIds {
+    final key = revision;
+    final hit = _foreignIds;
+    if (hit != null && key == _foreignKey) return hit;
+    final mine = {
+      for (final e in getAll())
+        if (e.enabled) e.name,
+    };
+    _foreignKey = key;
+    return _foreignIds = {
+      for (final e in getAllInstalled())
+        if (!mine.contains(e.name)) e.name,
+    };
+  }
+
   /// Every installed entry on the device, whoever has it. Loading, updating and
   /// backing up work on this, never on one profile's view.
   List<ProviderRegistryEntry> getAllInstalled() {

@@ -398,6 +398,10 @@ class SourceRepository implements CatalogueRepository {
   List<({String id, String name, String? lang})> get _rawLoadedSources =>
       _rawSources(narrowByLang: true);
 
+  Set<String> get _foreignJs => sl.isRegistered<ProviderRegistry>()
+      ? sl<ProviderRegistry>().foreignIds
+      : const {};
+
   /// [narrowByLang] false keeps sources the LANGUAGE preference would drop.
   /// Browse and search narrow by language so a multi-language extension does
   /// not fan a query across a dozen copies of itself. A per-title picker is
@@ -410,9 +414,10 @@ class SourceRepository implements CatalogueRepository {
     if (sl.isRegistered<StremioManager>() &&
         sl<StremioManager>().enabled.isNotEmpty)
       (id: stremioSourceId, name: 'Stremio', lang: null),
-    ..._manager.all.map(
-      (p) => (id: p.sourceId, name: p.displayName, lang: null),
-    ),
+    // The JS runtime is shared by all profiles; leave out what only others have.
+    ..._manager.all
+        .where((p) => !_foreignJs.contains(p.sourceId))
+        .map((p) => (id: p.sourceId, name: p.displayName, lang: null)),
     // Only ENABLED CloudStream sources — a disabled source shouldn't be
     // searched (and skipping them trims the search fan-out).
     ..._csManager.enabled.map(

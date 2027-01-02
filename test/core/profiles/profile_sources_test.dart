@@ -144,6 +144,26 @@ void main() {
       expect(r.getAllInstalled().map((e) => e.name), ['a']);
     });
 
+    test('a source only another profile has on is foreign here', () async {
+      await sources.setUsesPrimary('p2', false);
+      final r = registry();
+      await r.install(sourceId: 'a', fileUrl: 'u', repoUrl: 'repo');
+      expect(r.foreignIds, isEmpty);
+      await sources.assign(
+        {
+          ProfileSources.nsJs: {'repo::a'},
+        },
+        to: 'p2',
+        release: {
+          ProfileSources.nsJs: {'repo::a'},
+        },
+      );
+      expect(r.foreignIds, {'a'});
+      active = 'p2';
+      sources.profileChanged();
+      expect(r.foreignIds, isEmpty);
+    });
+
     test('uninstall by one profile keeps the file for the other', () async {
       await sources.setUsesPrimary('p2', false);
       final r = registry();

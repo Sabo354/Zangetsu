@@ -65,6 +65,23 @@ class ProfileSourceFilter extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shows or hides sources for a profile that need not be the active one.
+  Future<void> applyTo(
+    String profileId, {
+    Iterable<String> show = const [],
+    Iterable<String> hide = const [],
+  }) async {
+    final box = _box;
+    if (box == null) return;
+    final key = profileScopedKey(profileId, _legacyKey);
+    final set = {...?box.get(key)?.map((e) => '$e')}
+      ..removeAll(show)
+      ..addAll(hide);
+    await box.put(key, set.toList());
+    _rev++;
+    notifyListeners();
+  }
+
   Future<void> setAll(Iterable<String> sourceIds, {required bool hidden}) async {
     final box = _box;
     if (box == null) return;
